@@ -71,15 +71,15 @@ export function DiveLanding() {
     if (!root) return;
     let engine: ScrollCraftApi | undefined;
     let raf = 0;
-    let dead = false;
     const stopDive = startDive(root, (id) => (raf = id));
 
-    // the engine sets window.ScrollCraft when its module runs
-    void import('@/vendor/scrollcraft/scrollcraft.js').then(() => {
-      if (!dead && window.ScrollCraft) engine = window.ScrollCraft.mount(root);
-    });
+    // The engine is a classic script that sets window.ScrollCraft when it runs. A synchronous
+    // require keeps it in this chunk (a dynamic import() would add a chunk script without the
+    // CSP nonce) and only runs it in the browser.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require('@/vendor/scrollcraft/scrollcraft.js');
+    if (window.ScrollCraft) engine = window.ScrollCraft.mount(root);
     return () => {
-      dead = true;
       cancelAnimationFrame(raf);
       stopDive();
       engine?.destroy?.();
@@ -239,7 +239,8 @@ export function DiveLanding() {
 
       {/* 2 · the features: a sideways rail */}
       <section className="dv-feat" data-sc-act="pan" data-sc-span="4.2" aria-labelledby="features">
-        <div data-sc-stage>
+        {/* with reduced motion the engine makes this stage a sideways scroller: keep it reachable */}
+        <div data-sc-stage tabIndex={0} role="region" aria-label="Features">
           <div className="dv-rail-wrap">
             <div className="dv-rail" data-sc-pan="0.04">
               <div className="dv-rail__lead">
@@ -394,7 +395,10 @@ function startDive(root: HTMLElement, setRaf: (id: number) => void): () => void 
     const ty = reduce ? f.oy : lerp(f.oy, vh * 0.56 - fy * sx, push);
     const rx = reduce ? 0 : 24 * pitch;
     world.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${sx}) translate(${fx}px, ${fy}px) rotateX(${rx}deg) translate(${-fx}px, ${-fy}px)`;
-    world.style.opacity = String(1 - ease(seg(p, 0.44, 0.6)));
+    const wo = 1 - ease(seg(p, 0.44, 0.6));
+    world.style.opacity = String(wo);
+    // the lockup's links only take clicks while the world is on screen
+    world.style.pointerEvents = wo > 0.5 ? '' : 'none';
     if (!reduce) {
       const hold = seg(p, 0, 0.5);
       sky.style.transform = `translate3d(0, ${hold * 70}px, 0)`;

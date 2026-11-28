@@ -200,6 +200,7 @@
   height: 1080px;
   margin: -540px 0 0 -960px;
   transform-origin: 50% 62%;
+  pointer-events: none;
   will-change: transform, opacity;
   opacity: 0;
 }
