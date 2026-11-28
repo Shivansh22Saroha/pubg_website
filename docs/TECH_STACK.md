@@ -35,6 +35,7 @@
 | html-to-image or leaflet-image alternative | latest | PNG export (render tiles + vector canvas to one canvas) |
 | next-themes | – | not needed (dark only in v1) |
 | @sentry/nextjs | 11.x (Phase 10) | browser + Next-server error reports; loaded only when `NEXT_PUBLIC_SENTRY_DSN` is set |
+| scroll-craft engine | vendored 2026-11-28 (MIT, github.com/nateherkai/scroll-craft) | landing scroll story only: `src/vendor/scrollcraft/` (vanilla JS, no npm package; stylesheet scoped to `.sc-root`), loaded by `DiveLanding` on `/` (user-approved 2026-11-28) |
 
 Drawing approach: **custom tool layer on Leaflet**, not Leaflet.draw / Geoman. Elements are rendered as Leaflet vector layers using a shared `L.canvas()` renderer (fast for thousands of shapes) and markers as `L.marker` with `divIcon` SVG. Tools are plain TS classes handling pointer events → produce `ElementInput`. Reason: full control over the data model, realtime previews and undo; plugin editors fight with our sync model.
 
