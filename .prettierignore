@@ -9,3 +9,6 @@ dist/
 coverage/
 next-env.d.ts
 .next-e2e/
+
+# vendored third-party code (scroll-craft engine), kept as published
+apps/web/src/vendor/
