@@ -1,6 +1,6 @@
 import { PRODUCT_NAME } from '@rotationlab/shared';
 import type { Metadata } from 'next';
-import { DiveLanding } from '@/components/site/dive/DiveLanding';
+import { Landing } from '@/components/site/landing/Landing';
 import { SiteFooter, SiteHeader } from '@/components/site/SiteChrome';
 
 export const metadata: Metadata = {
@@ -8,15 +8,15 @@ export const metadata: Metadata = {
 };
 
 /**
- * Landing (UI_UX_SPEC §3.1). Since 2026-11-28 a scroll story: the hero dives from the battlefield
- * art into the Erangel map and draws a plan on it (DiveLanding). Static images only, no map code.
+ * Landing (UI_UX_SPEC §3.1): a still hero from the battlefield art, then ordinary sections down
+ * to the footer. Static images only, no map code.
  */
 export default function HomePage() {
   return (
     <div className="flex min-h-dvh flex-col bg-black">
       <SiteHeader overlay />
       <main className="flex-1">
-        <DiveLanding />
+        <Landing />
       </main>
       <SiteFooter />
     </div>

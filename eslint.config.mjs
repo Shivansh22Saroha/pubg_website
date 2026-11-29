@@ -17,7 +17,6 @@ export default tseslint.config(
       '**/coverage/**',
       '**/next-env.d.ts',
       'packages/map-tiles/out/**',
-      'apps/web/src/vendor/**/*.js',
       'packages/map-tiles/raw/**',
     ],
   },
