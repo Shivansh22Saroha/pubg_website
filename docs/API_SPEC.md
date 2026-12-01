@@ -291,6 +291,9 @@ Exceeding durable/chat limits → ack `RATE_LIMITED`; repeated abuse (10 violati
 | Method | Path | Access | Response |
 |---|---|---|---|
 | GET | `/admin/stats` | `admin` (email in `ADMIN_EMAILS`; others 404) | `{ stats: AdminStats }` — totals (accounts, verified, rooms, boards, drawings, chat messages, snapshots, share links), active accounts (24 h / 7 d / 30 d, from session refreshes), 30-day series of sign-ups and active accounts, boards per map, the 10 busiest rooms, the 25 newest accounts with masked emails. `Cache-Control: no-store`. |
+| GET | `/admin/feedback?before=&limit=` | `admin` (others 404) | `{ items: AdminFeedbackItem[], total, nextBefore }` — landing-page feedback newest first (FEATURES F25), 1–100 per page (default 50); pass `nextBefore` as `before` for older ones. `Cache-Control: no-store`. |
+| DELETE | `/admin/feedback/:id` | `admin` (others 404) | 204; 404 if it doesn't exist. |
+| POST | `/feedback` | `public` (a valid session attaches the username) | body `FeedbackCreate` `{ kind: idea\|bug\|other, message (3–2000), contact?, page?, website? (honeypot) }` → 201 `{ ok: true }`; 5 / min + 20 / h per IP. |
 
 `GET /me` also returns `isAdmin` (default `false`; other endpoints that return a user omit it, so it defaults).
 

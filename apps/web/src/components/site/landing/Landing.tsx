@@ -1,5 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
+import { FeedbackButton } from '@/components/feedback/FeedbackButton';
 import { buttonVariants } from '@/components/ui/button';
 import { CreateRoomCta } from '../NavAuth';
 import './landing.css';
@@ -152,6 +153,7 @@ export function Landing() {
           </div>
         </div>
       </section>
+      <FeedbackButton />
     </div>
   );
 }

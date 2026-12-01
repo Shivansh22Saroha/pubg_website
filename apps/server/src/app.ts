@@ -40,6 +40,8 @@ import { publicRoutes } from './modules/public/routes.js';
 import { createPublicService } from './modules/public/service.js';
 import { shareRoutes } from './modules/share/routes.js';
 import { adminRoutes } from './modules/admin/routes.js';
+import { feedbackRoutes } from './modules/feedback/routes.js';
+import { createFeedbackService } from './modules/feedback/service.js';
 import { createAdminStats } from './modules/admin/stats.js';
 import { createGoogleClient, type GoogleClient } from './modules/auth/google.js';
 import { customMapRoutes } from './modules/customMaps/routes.js';
@@ -357,6 +359,12 @@ export async function buildApp({
   await app.register(chatRoutes, { prefix: '/api/v1', chat });
   await app.register(snapshotRoutes, { prefix: '/api/v1', snapshots });
   await app.register(adminRoutes, { prefix: '/api/v1', stats: createAdminStats(prisma) });
+  await app.register(feedbackRoutes, {
+    prefix: '/api/v1',
+    feedback: createFeedbackService(prisma),
+    redis,
+    rateLimits,
+  });
   await app.register(publicRoutes, {
     prefix: '/api/v1',
     service: createPublicService({

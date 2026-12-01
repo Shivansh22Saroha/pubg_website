@@ -17,6 +17,7 @@ export * from './schemas/auth.js';
 export * from './schemas/chat.js';
 export * from './schemas/customMaps.js';
 export * from './schemas/elements.js';
+export * from './schemas/feedback.js';
 export * from './schemas/health.js';
 export * from './schemas/public.js';
 export * from './schemas/rooms.js';

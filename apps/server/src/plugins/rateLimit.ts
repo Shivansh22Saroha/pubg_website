@@ -29,6 +29,9 @@ export const LIMITS = {
   avatarUploadHourly: { max: 10, windowSec: 3600 },
   /** socket tickets: one per (re)connect; generous for reconnect storms, per user */
   socketTicket: { max: 60, windowSec: 60 },
+  /** FEATURES F25: landing-page feedback, per IP */
+  feedback: { max: 5, timeWindow: '1 minute' },
+  feedbackHourly: { max: 20, windowSec: 3600 },
 } as const;
 
 /** Keys a fixed window by the authenticated user (falls back to IP). */
