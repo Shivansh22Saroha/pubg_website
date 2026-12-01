@@ -63,10 +63,40 @@ function send(
   );
 }
 
+/** "Try again in a minute" / "in 20 seconds", from a Retry-After header in seconds */
+function retryHint(res: Response): string {
+  const secs = Number(res.headers.get('retry-after'));
+  if (!Number.isFinite(secs) || secs <= 0) return 'in a minute';
+  if (secs < 60) return `in ${Math.ceil(secs)} seconds`;
+  const mins = Math.ceil(secs / 60);
+  return mins === 1 ? 'in a minute' : `in ${mins} minutes`;
+}
+
+/**
+ * Words for a reply that isn't our JSON error shape (a host or proxy page): players should
+ * never see a bare "HTTP 429".
+ */
+export function fallbackMessage(res: Response): string {
+  if (res.status === 429) return `Too many attempts. Try again ${retryHint(res)}.`;
+  if (res.status === 502 || res.status === 503 || res.status === 504) {
+    return 'The server is still starting. Try again in a few seconds.';
+  }
+  if (res.status >= 500) return 'Something went wrong on our side. Try again shortly.';
+  return `The request failed (HTTP ${res.status}). Try again.`;
+}
+
 async function toError(res: Response): Promise<ApiError> {
   const parsed = ApiErrorBodySchema.safeParse(await res.json().catch(() => null));
-  if (!parsed.success) return new ApiError(res.status, 'INTERNAL', `HTTP ${res.status}`);
+  if (!parsed.success) return new ApiError(res.status, 'INTERNAL', fallbackMessage(res));
   const { code, message, details } = parsed.data.error;
+  if (code === 'RATE_LIMITED') {
+    return new ApiError(
+      res.status,
+      code,
+      `Too many attempts. Try again ${retryHint(res)}.`,
+      details,
+    );
+  }
   return new ApiError(res.status, code, message, details);
 }
 
@@ -76,11 +106,14 @@ const WAKE_DELAYS_MS = [1000, 2000, 3000, 4000, 5000];
 
 /**
  * The host, not our API, answered: while a sleeping free-tier instance boots, the proxy returns
- * 502/503/504 with an HTML page. Our own errors are always JSON, so they never match — and a
- * request that got this answer never reached the API, so retrying any method is safe.
+ * 502/503/504 (and, under load, 429) with an HTML page. Our own errors are always JSON, so they
+ * never match — and a request that got this answer never reached the API, so retrying any
+ * method is safe.
  */
 export function isWakingResponse(res: Response): boolean {
-  if (res.status !== 502 && res.status !== 503 && res.status !== 504) return false;
+  if (res.status !== 429 && res.status !== 502 && res.status !== 503 && res.status !== 504) {
+    return false;
+  }
   return !(res.headers.get('content-type') ?? '').includes('application/json');
 }
 
@@ -123,6 +156,34 @@ async function sendAwake(
   } finally {
     done();
   }
+}
+
+let prewarming: Promise<void> | null = null;
+
+/**
+ * Starts waking the API before the first real request (e.g. while someone types a password):
+ * GET /api/live touches no database. While the host answers "not running yet", the waking card
+ * shows; gives up quietly after WAKE_MAX_MS. Safe to call many times.
+ */
+export function prewarmApi(): Promise<void> {
+  prewarming ??= (async () => {
+    const live = () => fetch('/api/live', { cache: 'no-store' });
+    let res = await trackSlow(live()).catch(() => null);
+    if (!res || !isWakingResponse(res)) return;
+    const done = markWaking();
+    try {
+      const started = Date.now();
+      for (let i = 0; res && isWakingResponse(res) && Date.now() - started < WAKE_MAX_MS; i++) {
+        await pause(WAKE_DELAYS_MS[Math.min(i, WAKE_DELAYS_MS.length - 1)] ?? 5000);
+        res = await live().catch(() => null);
+      }
+    } finally {
+      done();
+    }
+  })().finally(() => {
+    prewarming = null;
+  });
+  return prewarming;
 }
 
 let refreshing: Promise<boolean> | null = null;
@@ -169,7 +230,7 @@ export async function api<S extends z.ZodType | undefined = undefined>(
     throw new ApiError(
       res.status,
       'NETWORK',
-      'The server is still starting — try again in a moment',
+      'The server is still starting. Try again in a few seconds.',
     );
   }
   if (!res.ok) throw await toError(res);

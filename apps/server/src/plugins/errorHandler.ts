@@ -37,7 +37,7 @@ export function registerErrorHandler(app: FastifyInstance) {
       return send(reply, request, 413, 'PAYLOAD_TOO_LARGE', 'Request body is too large');
     }
     if (err.statusCode === 429) {
-      return send(reply, request, 429, 'RATE_LIMITED', 'Too many requests');
+      return send(reply, request, 429, 'RATE_LIMITED', 'Too many attempts. Try again in a minute.');
     }
     if (err.statusCode !== undefined && err.statusCode >= 400 && err.statusCode < 500) {
       return send(reply, request, err.statusCode, 'BAD_REQUEST', 'Bad request');
