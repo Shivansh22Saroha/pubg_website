@@ -43,6 +43,7 @@ model User {
   snapshots        Snapshot[]
   shareLinks       ShareLink[]
   customMaps       CustomMap[]
+  feedback         Feedback[]
 
   @@map("users")
 }
@@ -364,4 +365,19 @@ model ShareLink {
 
   @@index([expiresAt])
   @@map("share_links")
+}
+
+/// Feedback from the landing page (FEATURES F25). Plain text; read by site admins in /admin.
+model Feedback {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kind      String   @db.VarChar(10)
+  message   String
+  contact   String?  @db.VarChar(254)
+  page      String?  @db.VarChar(200)
+  userId    String?  @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@map("feedback")
 }

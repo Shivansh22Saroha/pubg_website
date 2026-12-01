@@ -181,6 +181,25 @@ const MATRIX: Row[] = [
     request: () => ({ url: '/api/v1/admin/stats' }),
     expect: authed(404),
   },
+  // FEATURES F25: anyone can send feedback; only site admins read or delete it
+  {
+    method: 'POST',
+    url: '/api/v1/feedback',
+    request: () => ({ url: '/api/v1/feedback', payload: { kind: 'idea', message: 'More maps' } }),
+    expect: everyone(201),
+  },
+  {
+    method: 'GET',
+    url: '/api/v1/admin/feedback',
+    request: () => ({ url: '/api/v1/admin/feedback' }),
+    expect: authed(404),
+  },
+  {
+    method: 'DELETE',
+    url: '/api/v1/admin/feedback/:id',
+    request: () => ({ url: `/api/v1/admin/feedback/${UUID}` }),
+    expect: authed(404),
+  },
   {
     method: 'PATCH',
     url: '/api/v1/me',
