@@ -158,23 +158,6 @@ async function sendAwake(
   }
 }
 
-let prewarmed = false;
-
-/**
- * Starts waking the API before the first real request (e.g. while someone types a password):
- * one GET /api/live per page load, which touches no database. A sleeping host starts booting on
- * any request, so there is nothing to wait for or retry here; the real requests that follow
- * retry behind the "Waking the server…" card (sendAwake).
- */
-export function prewarmApi(): Promise<void> {
-  if (prewarmed) return Promise.resolve();
-  prewarmed = true;
-  return fetch('/api/live', { cache: 'no-store' }).then(
-    () => undefined,
-    () => undefined,
-  );
-}
-
 let refreshing: Promise<boolean> | null = null;
 
 /**

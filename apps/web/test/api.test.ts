@@ -1,13 +1,6 @@
 import { UserResponseSchema } from '@rotationlab/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  api,
-  ApiError,
-  fallbackMessage,
-  isWakingResponse,
-  prewarmApi,
-  WAKE_MAX_MS,
-} from '@/lib/api';
+import { api, ApiError, fallbackMessage, isWakingResponse, WAKE_MAX_MS } from '@/lib/api';
 import { useSlowRequests } from '@/lib/slowRequests';
 
 const ME = {
@@ -172,17 +165,6 @@ describe('api()', () => {
         code: 'RATE_LIMITED',
         message: 'Too many attempts. Try again in 42 seconds.',
       });
-    });
-  });
-
-  describe('prewarmApi()', () => {
-    it('sends one GET /api/live per page load and never throws', async () => {
-      const fetchMock = vi.fn(() => Promise.reject(new TypeError('offline')));
-      vi.stubGlobal('fetch', fetchMock);
-      await expect(prewarmApi()).resolves.toBeUndefined();
-      await prewarmApi();
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(fetchMock).toHaveBeenCalledWith('/api/live', { cache: 'no-store' });
     });
   });
 

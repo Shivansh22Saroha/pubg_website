@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { env } from '@/env';
-import { Prewarm } from '@/components/site/Prewarm';
 import { Wordmark } from '@/components/site/SiteChrome';
 import { Providers } from '../providers';
 
@@ -30,10 +29,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           <Wordmark className="text-2xl" />
         </Link>
         <div className="glass rounded-hero p-7">
-          <Providers>
-            <Prewarm />
-            {children}
-          </Providers>
+          <Providers>{children}</Providers>
         </div>
       </div>
     </div>
