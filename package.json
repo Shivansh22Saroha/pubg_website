@@ -39,7 +39,8 @@
       "unrs-resolver"
     ],
     "overrides": {
-      "effect@<3.22.1": "3.22.5"
+      "effect@<3.22.1": "3.22.5",
+      "engine.io@<6.6.12": "6.6.12"
     },
     "auditConfig": {
       "ignoreGhsas": [
