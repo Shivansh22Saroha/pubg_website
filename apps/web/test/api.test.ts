@@ -176,21 +176,13 @@ describe('api()', () => {
   });
 
   describe('prewarmApi()', () => {
-    it('pings /api/live and shows the waking card until the host is up', async () => {
-      vi.useFakeTimers();
-      const fetchMock = vi
-        .fn()
-        .mockResolvedValueOnce(html(503))
-        .mockResolvedValueOnce(new Response('{"status":"ok"}', { status: 200 }));
+    it('sends one GET /api/live per page load and never throws', async () => {
+      const fetchMock = vi.fn(() => Promise.reject(new TypeError('offline')));
       vi.stubGlobal('fetch', fetchMock);
-      const p = prewarmApi();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(useSlowRequests.getState().waking).toBe(1);
-      await vi.advanceTimersByTimeAsync(1000);
-      await p;
+      await expect(prewarmApi()).resolves.toBeUndefined();
+      await prewarmApi();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(fetchMock).toHaveBeenCalledWith('/api/live', { cache: 'no-store' });
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(useSlowRequests.getState().waking).toBe(0);
     });
   });
 
