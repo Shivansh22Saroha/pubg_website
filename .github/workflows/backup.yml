@@ -1,0 +1,72 @@
+name: Nightly database backup
+
+# The free deployment (DEPLOYMENT §10) has no backup host, and in Nov 2026 a Neon quota stop
+# locked the only copy of the data for days. Every night: pg_dump -Fc of the Neon database,
+# piped straight into `age` (never unencrypted on disk), kept as a workflow artifact for 30
+# days. The repo is public, so only the encrypted file ever leaves the runner; decrypt and
+# restore with the offline private key (DEPLOYMENT §10.9).
+#
+# Setup (once, never paste these values in chat or commit them):
+#   secret   BACKUP_DATABASE_URL  - the Neon *direct* connection string (read-only role is fine)
+#   variable BACKUP_AGE_RECIPIENT - the public key (age1...) from `age-keygen`; the private
+#                                   key stays offline
+# Without them the job skips with a warning. A dump wakes Neon for a minute or two a night,
+# well inside the free plan's compute hours.
+on:
+  schedule:
+    - cron: '45 21 * * *' # 03:15 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: { group: db-backup, cancel-in-progress: false }
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+    steps:
+      - name: Check setup
+        id: setup
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$AGE_RECIPIENT" ]; then
+            echo "::warning::Backup skipped: set the BACKUP_DATABASE_URL secret and the BACKUP_AGE_RECIPIENT variable (see the comment at the top of backup.yml)"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install age
+        if: steps.setup.outputs.ready == 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+
+      - name: Dump and encrypt
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          file="out/rotationlab-$(date -u +%Y%m%dT%H%MZ).dump.age"
+          # pg_dump 17 matches the Neon server; a cold Neon compute wakes on the first connect
+          for i in 1 2 3; do
+            if docker run --rm -e DATABASE_URL postgres:17-alpine \
+                sh -c 'pg_dump --format=custom --no-owner --no-privileges "$DATABASE_URL"' \
+                | age -r "$AGE_RECIPIENT" -o "$file"; then
+              break
+            fi
+            echo "attempt $i failed, retrying in 20 s"; rm -f "$file"; sleep 20
+          done
+          test -s "$file"
+          ls -lh out
+
+      - name: Keep for 30 days
+        if: steps.setup.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ github.run_id }}
+          path: out/*.dump.age
+          retention-days: 30
+          if-no-files-found: error

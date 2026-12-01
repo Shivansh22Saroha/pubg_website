@@ -1,6 +1,6 @@
 import { UserResponseSchema } from '@rotationlab/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, isWakingResponse, WAKE_MAX_MS } from '@/lib/api';
+import { api, ApiError, fallbackMessage, isWakingResponse, WAKE_MAX_MS } from '@/lib/api';
 import { useSlowRequests } from '@/lib/slowRequests';
 
 const ME = {
@@ -141,11 +141,40 @@ describe('api()', () => {
     await expect(api('/me')).rejects.toMatchObject({ code: 'NETWORK' });
   });
 
+  describe('error words players see', () => {
+    it('never shows a bare "HTTP 429": host pages get plain words', () => {
+      expect(fallbackMessage(html(429))).toBe('Too many attempts. Try again in a minute.');
+      expect(fallbackMessage(html(503))).toMatch(/still starting/);
+      expect(fallbackMessage(html(500))).toMatch(/Something went wrong/);
+      expect(fallbackMessage(html(418))).toMatch(/HTTP 418/);
+    });
+
+    it('our RATE_LIMITED error says when to try again, from Retry-After', async () => {
+      const limited = new Response(
+        JSON.stringify({
+          error: { code: 'RATE_LIMITED', message: 'Too many requests', requestId: 'r' },
+        }),
+        { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '42' } },
+      );
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => Promise.resolve(limited)),
+      );
+      await expect(api('/auth/login', { method: 'POST', body: {} })).rejects.toMatchObject({
+        status: 429,
+        code: 'RATE_LIMITED',
+        message: 'Too many attempts. Try again in 42 seconds.',
+      });
+    });
+  });
+
   describe('while the API is booting (free-tier cold start)', () => {
     it('recognises host 502/503/504 pages but never our own JSON errors', () => {
       expect(isWakingResponse(html(502))).toBe(true);
       expect(isWakingResponse(html(503))).toBe(true);
       expect(isWakingResponse(html(504))).toBe(true);
+      expect(isWakingResponse(html(429))).toBe(true);
+      expect(isWakingResponse(err(429, 'RATE_LIMITED'))).toBe(false);
       expect(isWakingResponse(err(503, 'SERVICE_UNAVAILABLE'))).toBe(false);
       expect(isWakingResponse(html(500))).toBe(false);
       expect(isWakingResponse(json(200, ME))).toBe(false);

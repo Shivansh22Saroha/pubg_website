@@ -244,3 +244,25 @@ Copy the printed `DEMO_BOARD_IDS=…` into Render → `rotationlab-api` → Envi
 - **Previews:** Vercel preview deployments have other URLs than `APP_ORIGIN`, so login works only on the production URL.
 - **Custom domain later:** add it in Vercel, then update `NEXT_PUBLIC_APP_ORIGIN` and `APP_ORIGIN`. Nothing else depends on the domains.
 - **Outgrowing free:** Render's Starter plan removes the sleep; Railway runs the same Docker image (set `RAILWAY_DOCKERFILE_PATH=docker/server.Dockerfile`, the pre-deploy command `./node_modules/.bin/prisma migrate deploy` and healthcheck `/api/health`). The Docker/Caddy VM (§3) needs no ticket at all.
+
+### 10.9 Backups, wake-ups and quota stops (2026-12-01)
+
+**Nightly backup** (`.github/workflows/backup.yml`, 03:15 IST): `pg_dump -Fc` of Neon piped into `age`, kept 30 days as a workflow artifact. Only the encrypted file leaves the runner (the repo is public).
+
+Setup, once:
+1. On your own machine: `age-keygen -o rl-backup.key`. Keep that file offline (password manager); it is the only way to read a backup.
+2. GitHub → Settings → Secrets and variables → Actions: secret `BACKUP_DATABASE_URL` = the Neon direct connection string; variable `BACKUP_AGE_RECIPIENT` = the `age1…` public key printed by step 1.
+3. Actions → *Nightly database backup* → *Run workflow*, and check that an artifact appears.
+
+Restore (test it once a month):
+```bash
+gh run download <run-id> -n db-backup-<run-id>           # or download the artifact zip
+age -d -i rl-backup.key rotationlab-*.dump.age > rl.dump
+docker run -d --name rl-restore -e POSTGRES_PASSWORD=x -p 5433:5432 postgres:17-alpine
+pg_restore --no-owner --no-privileges -d postgres://postgres:x@localhost:5433/postgres rl.dump
+# into a new Neon project instead: pg_restore --no-owner --no-privileges -d "<new direct URL>" rl.dump
+```
+
+**Wake-ups:** Render's free plan sleeps after ~15 min idle. The web app retries host "not running yet" pages (502/503/504 and HTML 429) for up to 90 s behind the "Waking the server…" card. `keep-warm.yml` asks GitHub for a ping every 10 min, but GitHub runs busy schedules late (observed: every 6–9 h), so it does not really keep the API awake. A free external monitor (e.g. UptimeRobot, every 5 min, on `https://<render-host>/api/live`) does; `/api/live` touches no database, so Neon still sleeps.
+
+**Neon quota stop:** the free plan suspends compute after 100 CU-hours in a billing month (Nov 2026: day 29, caused by the old `/api/health` health check). The API cannot start while it is suspended (it migrates on start), and every login fails. Fix: upgrade to Launch, or wait for the monthly reset; nothing to redeploy. Check usage mid-month and cap the compute at 0.25 CU.
