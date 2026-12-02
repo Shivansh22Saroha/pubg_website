@@ -22,7 +22,7 @@ const FEATURES = [
     title: 'Live drawing',
     body: 'Arrows, zones and enemy markers appear for the whole squad as you draw, with cursors, undo and layers.',
     image: '/landing/live-drawing.webp',
-    alt: 'A board on Erangel with a drop marker, a rotation arrow, a zone circle and enemy squad markers',
+    alt: 'A room on Erangel: a drop at Gatka, two rotation arrows into the zone at School, enemy squad markers and the minimap',
   },
   {
     title: 'Map pings',
@@ -34,7 +34,7 @@ const FEATURES = [
     title: 'Three maps',
     body: 'Erangel, Miramar and Rondo, zoomable, with a labelled grid, a measure tool and travel-time estimates.',
     image: '/landing/maps.webp',
-    alt: 'Miramar with the grid and a measured route showing distance and travel time',
+    alt: 'Miramar with the grid and two routes, Plan A and Plan B, each with its distance, travel time and heading',
   },
 ] as const;
 
