@@ -60,7 +60,14 @@ export const EnvSchema = z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
     EMAIL_ENABLED: bool.default(false),
-    /** outgoing mail (AUTH-7); required when EMAIL_ENABLED=true. Dev: Mailpit on 1025 */
+    /**
+     * How mail leaves (AUTH-7). `smtp`: SMTP_* below (dev: Mailpit on 1025). `brevo`: Brevo's
+     * HTTPS API with BREVO_API_KEY, for hosts that block SMTP ports (Render's free plan).
+     * Either way SMTP_FROM is the sender, and Brevo needs it verified as a sender.
+     */
+    EMAIL_PROVIDER: z.enum(['smtp', 'brevo']).default('smtp'),
+    BREVO_API_KEY: optionalString,
+    /** outgoing mail over SMTP; SMTP_HOST is required when EMAIL_ENABLED with EMAIL_PROVIDER=smtp */
     SMTP_HOST: optionalString,
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
     SMTP_USER: optionalString,
@@ -129,11 +136,18 @@ export const EnvSchema = z
         message: 'voice relay needs both CF_TURN_KEY_ID and CF_TURN_API_TOKEN',
       });
     }
-    if (e.EMAIL_ENABLED && !e.SMTP_HOST) {
+    if (e.EMAIL_ENABLED && e.EMAIL_PROVIDER === 'smtp' && !e.SMTP_HOST) {
       ctx.addIssue({
         code: 'custom',
         path: ['SMTP_HOST'],
-        message: 'required when EMAIL_ENABLED=true',
+        message: 'required when EMAIL_ENABLED=true and EMAIL_PROVIDER=smtp',
+      });
+    }
+    if (e.EMAIL_ENABLED && e.EMAIL_PROVIDER === 'brevo' && !e.BREVO_API_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BREVO_API_KEY'],
+        message: 'required when EMAIL_ENABLED=true and EMAIL_PROVIDER=brevo',
       });
     }
     // S3 / R2 (thumbnails, custom maps): the four credentials together; a public base URL

@@ -43,8 +43,17 @@ services:
         value: 'true'
       - key: LOG_LEVEL
         value: info
+      # password reset + email verification (AUTH-7). Render's free plan blocks SMTP ports, so
+      # mail goes through Brevo's HTTPS API (DEPLOYMENT §10.10). Set EMAIL_ENABLED=true in the
+      # dashboard once BREVO_API_KEY and SMTP_FROM (a Brevo-verified sender) are set.
       - key: EMAIL_ENABLED
-        value: 'false'
+        sync: false
+      - key: EMAIL_PROVIDER
+        value: brevo
+      - key: BREVO_API_KEY
+        sync: false
+      - key: SMTP_FROM # e.g. RotationLab <you@gmail.com>, verified as a sender in Brevo
+        sync: false
       - key: MAINTENANCE
         value: 'false'
       # site admins (FEATURES F16): your own account email(s), comma-separated — set in the dashboard
