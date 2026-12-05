@@ -266,3 +266,18 @@ pg_restore --no-owner --no-privileges -d postgres://postgres:x@localhost:5433/po
 **Wake-ups:** Render's free plan sleeps after ~15 min idle. The web app retries host "not running yet" pages (502/503/504 and HTML 429) for up to 90 s behind the "Waking the server…" card. `keep-warm.yml` asks GitHub for a ping every 10 min, but GitHub runs busy schedules late (observed: every 6–9 h), so it does not really keep the API awake. A free external monitor (e.g. UptimeRobot, every 5 min, on `https://<render-host>/api/live`) does; `/api/live` touches no database, so Neon still sleeps.
 
 **Neon quota stop:** the free plan suspends compute after 100 CU-hours in a billing month (Nov 2026: day 29, caused by the old `/api/health` health check). The API cannot start while it is suspended (it migrates on start), and every login fails. Fix: upgrade to Launch, or wait for the monthly reset; nothing to redeploy. Check usage mid-month and cap the compute at 0.25 CU.
+
+### 10.10 Email: password reset and verification via Brevo (2026-12-05)
+
+Render's free plan blocks outbound SMTP (ports 25 / 465 / 587), so on Render mail goes through **Brevo's HTTPS API** (`EMAIL_PROVIDER=brevo`, no SDK, one `fetch`). Free plan: 300 emails a day. Local dev keeps SMTP + Mailpit (`EMAIL_PROVIDER=smtp`).
+
+Setup, once:
+1. Create a free account at brevo.com.
+2. **Senders, domains & dedicated IPs → Senders → Add a sender**: name `RotationLab`, your email; click the link Brevo mails you to verify it.
+3. **SMTP & API → API keys → Generate a new API key** (name it `rotationlab-render`). Copy it once; never paste it in chat or commit it.
+4. Render → rotationlab-api → **Environment**: `BREVO_API_KEY` = the key, `SMTP_FROM` = `RotationLab <the verified email>`, `EMAIL_PROVIDER` = `brevo` (the blueprint sets it), then `EMAIL_ENABLED` = `true`. Save; Render redeploys.
+5. Test: on the site, **Log in → Forgot password?** with your own email. The mail should arrive within a minute (check spam the first time; marking it "not spam" helps later ones).
+
+What switches on with `EMAIL_ENABLED=true`: the *Forgot password?* link and the reset page, and a verification email for new sign-ups. Logging in never requires a verified email, so existing players are unaffected. If Brevo rejects a send (wrong key, unverified sender, daily limit) the server logs `Brevo send failed: HTTP …` and the player still sees the generic "if that email has an account, we've sent a link" answer.
+
+Delivery from a Gmail sender can land in spam because Gmail signs its own mail; with your own domain, verify it in Brevo (DKIM / DMARC records) and use an address on it for better delivery.

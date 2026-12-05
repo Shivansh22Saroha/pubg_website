@@ -34,7 +34,12 @@ import { snapshotRoutes } from './modules/snapshots/routes.js';
 import { createAccountService } from './modules/users/account.js';
 import { createEmailFlows } from './modules/auth/emailFlows.js';
 import { createEmailTokens } from './modules/auth/emailTokens.js';
-import { createMemoryMailer, createSmtpMailer, type Mailer } from './lib/mailer.js';
+import {
+  createBrevoMailer,
+  createMemoryMailer,
+  createSmtpMailer,
+  type Mailer,
+} from './lib/mailer.js';
 import { createSnapshotService } from './modules/snapshots/service.js';
 import { publicRoutes } from './modules/public/routes.js';
 import { createPublicService } from './modules/public/service.js';
@@ -224,15 +229,17 @@ export async function buildApp({
     tokens: createEmailTokens(prisma),
     mailer:
       mailer ??
-      (config.EMAIL_ENABLED && config.SMTP_HOST
-        ? createSmtpMailer({
-            host: config.SMTP_HOST,
-            port: config.SMTP_PORT,
-            user: config.SMTP_USER,
-            pass: config.SMTP_PASS,
-            from: config.SMTP_FROM,
-          })
-        : createMemoryMailer()),
+      (config.EMAIL_ENABLED && config.EMAIL_PROVIDER === 'brevo' && config.BREVO_API_KEY
+        ? createBrevoMailer({ apiKey: config.BREVO_API_KEY, from: config.SMTP_FROM })
+        : config.EMAIL_ENABLED && config.SMTP_HOST
+          ? createSmtpMailer({
+              host: config.SMTP_HOST,
+              port: config.SMTP_PORT,
+              user: config.SMTP_USER,
+              pass: config.SMTP_PASS,
+              from: config.SMTP_FROM,
+            })
+          : createMemoryMailer()),
     passwords,
     sessions,
     revocations,
