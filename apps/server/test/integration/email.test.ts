@@ -34,21 +34,34 @@ const post = (a: App, url: string, payload: object) =>
   a.inject({ method: 'POST', url, headers: CSRF, payload });
 
 /** the token from the newest mail to `to` (the link's ?token=) */
-async function tokenFor(to: string): Promise<string> {
-  for (let i = 0; i < 40; i++) {
-    const mail = [...mailer.sent].reverse().find((m) => m.to === to);
-    const match = mail?.text.match(/token=([A-Za-z0-9_-]{43})/);
-    if (match?.[1]) return decodeURIComponent(match[1]);
+/**
+ * The newest link of one kind mailed to `to`, waiting for it to arrive. Matching the path (not
+ * just the newest mail) keeps a slow reset mail from being mistaken for the sign-up
+ * verification mail; `exclude` waits for a link newer than ones already read.
+ */
+async function tokenFor(
+  to: string,
+  path: '/verify-email' | '/reset-password',
+  exclude: string[] = [],
+): Promise<string> {
+  const re = new RegExp(`${path}\\?token=([A-Za-z0-9_-]{43})`);
+  for (let i = 0; i < 80; i++) {
+    for (const m of [...mailer.sent].reverse()) {
+      if (m.to !== to) continue;
+      const raw = re.exec(m.text)?.[1];
+      const token = raw ? decodeURIComponent(raw) : undefined;
+      if (token && !exclude.includes(token)) return token;
+    }
     await sleep(25);
   }
-  throw new Error(`no mail for ${to}`);
+  throw new Error(`no ${path} mail for ${to}`);
 }
 
 describe('verify email', () => {
   it('register sends a verification mail; the link verifies once', async () => {
     mailer.sent.length = 0;
     const { jar } = await register(app, new Jar(), { email: 'ana@example.com', username: 'ana' });
-    const token = await tokenFor('ana@example.com');
+    const token = await tokenFor('ana@example.com', '/verify-email');
     const mail = mailer.sent.find((m) => m.to === 'ana@example.com')!;
     expect(mail.subject).toMatch(/Verify your email/);
     expect(mail.text).toContain(`/verify-email?token=${token}`);
@@ -75,11 +88,11 @@ describe('verify email', () => {
 
   it('expired, wrong-purpose, unknown and malformed tokens all fail the same way', async () => {
     const { jar } = await register(app, new Jar(), { email: 'bo@example.com', username: 'bob' });
-    const verify = await tokenFor('bo@example.com');
+    const verify = await tokenFor('bo@example.com', '/verify-email');
     // a reset token can't verify, a verify token can't reset
     await post(app, '/api/v1/auth/forgot-password', { email: 'bo@example.com' });
     await sleep(50);
-    const reset = await tokenFor('bo@example.com');
+    const reset = await tokenFor('bo@example.com', '/reset-password');
     expect(reset).not.toBe(verify);
     expect((await post(app, '/api/v1/auth/verify-email', { token: reset })).statusCode).toBe(400);
     expect(
@@ -103,7 +116,7 @@ describe('verify email', () => {
     // resend issues a fresh link and voids the old one
     expect((await call(app, jar, 'POST', '/api/v1/auth/resend-verification')).statusCode).toBe(202);
     await sleep(50);
-    const fresh = await tokenFor('bo@example.com');
+    const fresh = await tokenFor('bo@example.com', '/verify-email', [verify]);
     expect((await post(app, '/api/v1/auth/verify-email', { token: fresh })).statusCode).toBe(204);
   });
 });
@@ -128,7 +141,7 @@ describe('forgot / reset password', () => {
     const other = await login(app, 'dil');
     await post(app, '/api/v1/auth/forgot-password', { email: 'di@example.com' });
     await sleep(50);
-    const token = await tokenFor('di@example.com');
+    const token = await tokenFor('di@example.com', '/reset-password');
 
     const weak = await post(app, '/api/v1/auth/reset-password', { token, password: 'short' });
     expect(weak.statusCode).toBe(400);
@@ -157,10 +170,10 @@ describe('forgot / reset password', () => {
     await register(app, new Jar(), { email: 'ed@example.com', username: 'eddy' });
     await post(app, '/api/v1/auth/forgot-password', { email: 'ed@example.com' });
     await sleep(50);
-    const first = await tokenFor('ed@example.com');
+    const first = await tokenFor('ed@example.com', '/reset-password');
     await post(app, '/api/v1/auth/forgot-password', { email: 'ed@example.com' });
     await sleep(50);
-    const second = await tokenFor('ed@example.com');
+    const second = await tokenFor('ed@example.com', '/reset-password', [first]);
     expect(
       (
         await post(app, '/api/v1/auth/reset-password', {
