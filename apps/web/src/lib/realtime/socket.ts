@@ -100,10 +100,6 @@ export function startRealtime() {
   connection?.start();
 }
 
-export function stopRealtime() {
-  connection?.stop();
-}
-
 export function resumeRealtime() {
   useConnection.setState({ sessionExpired: false });
   connection?.resume();

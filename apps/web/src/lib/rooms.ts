@@ -3,7 +3,6 @@
 import {
   AcceptInviteResponseSchema,
   BoardResponseSchema,
-  BoardStateResponseSchema,
   CreateRoomResponseSchema,
   InviteResponseSchema,
   InvitesResponseSchema,
@@ -37,15 +36,6 @@ export function useRoom(roomId: string) {
   return useQuery({
     queryKey: keys.room(roomId),
     queryFn: ({ signal }) => api(`/rooms/${roomId}`, { schema: RoomDetailResponseSchema, signal }),
-  });
-}
-
-export function useBoardState(boardId: string | undefined) {
-  return useQuery({
-    queryKey: keys.boardState(boardId ?? ''),
-    enabled: Boolean(boardId),
-    queryFn: ({ signal }) =>
-      api(`/boards/${boardId ?? ''}/state`, { schema: BoardStateResponseSchema, signal }),
   });
 }
 

@@ -13,6 +13,12 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Fixed
+- 2026-12-08 — Lag while teammates draw: the cursor layer and the ghost-stroke layer re-ran on every presence update. Cursors now redraw only when cursors or colours change and only move markers that actually moved; ghost strokes redraw only when a ghost changes and skip unchanged ones (previously every cursor batch re-projected every in-progress stroke, up to 2,000 points each).
+
+### Removed
+- 2026-12-08 — Dead code: `stopRealtime` (socket.ts), `useBoardState` and its `keys.boardState` query key (rooms.ts), `historySize` (boardModel.ts). None had callers.
+
 ### Security
 - 2026-11-20 — Profile photo uploads: own account only, 10 / hour / user, 4 MB body on that route only, 64 MP decode cap, re-encoded to a 256 px WebP without metadata under random keys; private signed URLs (SECURITY V12).
 - 2026-11-20 — `next` 16.4.3 → 16.4.6 (and `@next/eslint-plugin-next`): 16.4.3's moderate advisories (GHSA-mfr8-8qww-v76h, GHSA-vc7v-qv4w-wrv8, see 2026-11-18) are fixed in 16.4.5, and Next's built-in security check (`experimental.agentUpgrade: 'security'`, on by default) now stops `next build` on a fresh machine, so Vercel deployments were failing.
