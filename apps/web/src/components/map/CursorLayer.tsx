@@ -17,7 +17,7 @@ export function CursorLayer({ names, meId }: { names: Record<string, string>; me
   const map = useMap();
 
   useEffect(() => {
-    const markers = new Map<string, { marker: L.Marker; color: string }>();
+    const markers = new Map<string, { marker: L.Marker; color: string; x: number; y: number }>();
 
     const render = (cursors: Record<string, Cursor>, colors: Record<string, string>) => {
       const now = Date.now();
@@ -47,10 +47,15 @@ export function CursorLayer({ names, meId }: { names: Record<string, string>; me
               zIndexOffset: 100_000,
             }).addTo(map),
             color,
+            x: c.x,
+            y: c.y,
           };
           markers.set(c.userId, entry);
-        } else {
+        } else if (entry.x !== c.x || entry.y !== c.y) {
+          // only cursors that actually moved touch the DOM
           entry.marker.setLatLng(toLatLng([c.x, c.y]));
+          entry.x = c.x;
+          entry.y = c.y;
         }
         entry.marker.getElement()?.classList.toggle('rl-cursor-faded', now - c.at > CURSOR_FADE_MS);
       }
@@ -64,7 +69,10 @@ export function CursorLayer({ names, meId }: { names: Record<string, string>; me
       );
     };
     snapshot();
-    const unsubscribe = usePresenceStore.subscribe(snapshot);
+    // ghost previews and other presence updates don't move cursors: skip them
+    const unsubscribe = usePresenceStore.subscribe((s, prev) => {
+      if (s.cursors !== prev.cursors || s.users !== prev.users) snapshot();
+    });
     const fade = setInterval(snapshot, 1_000);
     return () => {
       unsubscribe();

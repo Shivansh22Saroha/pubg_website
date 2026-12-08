@@ -552,9 +552,3 @@ export function planHistory(m: BoardModel, step: HistoryStep, dir: 'undo' | 'red
   }
   return out;
 }
-
-/** Undo / redo availability for the toolbar. */
-export function historySize(m: BoardModel, boardId: string | null): { undo: number; redo: number } {
-  const h = boardId ? m.history[boardId] : undefined;
-  return { undo: h?.undo.length ?? 0, redo: h?.redo.length ?? 0 };
-}
