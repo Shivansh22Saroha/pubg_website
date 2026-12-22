@@ -13,6 +13,9 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Security
+- 2026-12-22 — Pinned `vite` to 8.3.7 (GHSA-p4f5-76q4-ffq7, dev-server RCE). Only reached through `@sentry/nextjs` → `@sentry/cloudflare`; the production site never runs a Vite dev server, but the audit gate blocks on it.
+
 ### Fixed
 - 2026-12-22 — Admin charts: day buckets used UTC, so "today" started at 5:30 am India time and late-night signups landed on the previous day. Days now follow India time (`REPORT_TZ`).
 
