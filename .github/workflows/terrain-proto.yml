@@ -15,10 +15,18 @@ on:
 permissions:
   contents: write # push the data branch only
 
-concurrency: { group: terrain-proto, cancel-in-progress: false }
+concurrency:
+  group: terrain-proto-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   collect:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { map: miramar, art: Miramar }
+          - { map: rondo, art: Rondo }
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
@@ -40,37 +48,39 @@ jobs:
       - name: Collect height samples
         env:
           PUBG_API_KEY: ${{ secrets.PUBG_API_KEY }}
-          TERRAIN_MAP: erangel
+          TERRAIN_MAP: ${{ matrix.map }}
           MATCHES_PER_MAP: '2000'
           SAMPLE_DAYS: '14'
         run: pnpm --filter vehicle-spawns terrain | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Map art (resized)
+        env:
+          MAP: ${{ matrix.map }}
         run: |
-          curl -fsSL -o /tmp/erangel.png \
-            https://media.githubusercontent.com/media/pubg/api-assets/master/Assets/Maps/Erangel_Main_No_Text_High_Res.png
+          curl -fsSL -o /tmp/art.png \
+            https://media.githubusercontent.com/media/pubg/api-assets/master/Assets/Maps/${{ matrix.art }}_Main_No_Text_High_Res.png
           cd packages/map-tiles
           node -e "
             const sharp = require('sharp');
-            const src = '/tmp/erangel.png', out = '../vehicle-spawns/out/';
+            const src = '/tmp/art.png', m = process.env.MAP, out = '../vehicle-spawns/out/';
             sharp.cache(false); sharp.concurrency(2);
             Promise.all([
-              sharp(src, { limitInputPixels: false }).resize(8192, 8192).jpeg({ quality: 84, mozjpeg: true }).toFile(out + 'erangel-8192.jpg'),
-              sharp(src, { limitInputPixels: false }).resize(4096, 4096).jpeg({ quality: 82, mozjpeg: true }).toFile(out + 'erangel-4096.jpg'),
-              sharp(src, { limitInputPixels: false }).resize(2048, 2048).jpeg({ quality: 80, mozjpeg: true }).toFile(out + 'erangel-2048.jpg'),
+              sharp(src, { limitInputPixels: false }).resize(8192, 8192).jpeg({ quality: 84, mozjpeg: true }).toFile(out + m + '-8192.jpg'),
+              sharp(src, { limitInputPixels: false }).resize(4096, 4096).jpeg({ quality: 82, mozjpeg: true }).toFile(out + m + '-4096.jpg'),
+              sharp(src, { limitInputPixels: false }).resize(2048, 2048).jpeg({ quality: 80, mozjpeg: true }).toFile(out + m + '-2048.jpg'),
             ]).then(r => console.log(JSON.stringify(r)));
           "
 
       - name: Push to a data branch
         run: |
-          branch="data/terrain-${GITHUB_RUN_ID}"
+          branch="data/terrain-${{ matrix.map }}-${GITHUB_RUN_ID}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
           cd packages/vehicle-spawns/out
-          gzip -6 terrain-erangel.bin
-          split -b 90m -d terrain-erangel.bin.gz terrain-erangel.bin.gz.part
-          rm terrain-erangel.bin.gz
+          gzip -6 terrain-${{ matrix.map }}.bin
+          split -b 90m -d terrain-${{ matrix.map }}.bin.gz terrain-${{ matrix.map }}.bin.gz.part
+          rm terrain-${{ matrix.map }}.bin.gz
           ls -la | tee -a "$GITHUB_STEP_SUMMARY"
           cd -
           git add -f packages/vehicle-spawns/out
