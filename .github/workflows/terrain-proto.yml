@@ -1,0 +1,73 @@
+name: Terrain prototype
+
+# PROTOTYPE, proto/terrain branch only. Collects ground-height samples for Erangel from PUBG's
+# official API (packages/vehicle-spawns/scripts/terrain.ts) and a resized copy of the official
+# map art (pubg/api-assets), then pushes both to a data/terrain-<run> branch for offline gridding.
+# Needs the repo secret PUBG_API_KEY.
+on:
+  push:
+    branches: [proto/terrain]
+    paths:
+      - packages/vehicle-spawns/scripts/terrain.ts
+      - .github/workflows/terrain-proto.yml
+      - .terrain-run
+
+permissions:
+  contents: write # push the data branch only
+
+concurrency: { group: terrain-proto, cancel-in-progress: false }
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared
+        run: pnpm --filter @rotationlab/shared build
+
+      - name: Collect height samples
+        env:
+          PUBG_API_KEY: ${{ secrets.PUBG_API_KEY }}
+          TERRAIN_MAP: erangel
+          MATCHES_PER_MAP: '350'
+          SAMPLE_DAYS: '3'
+        run: pnpm --filter vehicle-spawns terrain | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Map art (resized)
+        run: |
+          curl -fsSL -o /tmp/erangel.png \
+            https://media.githubusercontent.com/media/pubg/api-assets/master/Assets/Maps/Erangel_Main_No_Text_High_Res.png
+          cd packages/map-tiles
+          node -e "
+            const sharp = require('sharp');
+            const src = '/tmp/erangel.png', out = '../vehicle-spawns/out/';
+            sharp.cache(false); sharp.concurrency(2);
+            Promise.all([
+              sharp(src, { limitInputPixels: false }).resize(4096, 4096).jpeg({ quality: 82, mozjpeg: true }).toFile(out + 'erangel-4096.jpg'),
+              sharp(src, { limitInputPixels: false }).resize(2048, 2048).jpeg({ quality: 80, mozjpeg: true }).toFile(out + 'erangel-2048.jpg'),
+            ]).then(r => console.log(JSON.stringify(r)));
+          "
+
+      - name: Push to a data branch
+        run: |
+          branch="data/terrain-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          gzip -9 packages/vehicle-spawns/out/terrain-erangel.bin
+          git add -f packages/vehicle-spawns/out
+          git commit -m "Terrain samples (run ${GITHUB_RUN_ID})"
+          git push origin "$branch"
+          echo "Pushed **$branch**" >> "$GITHUB_STEP_SUMMARY"
