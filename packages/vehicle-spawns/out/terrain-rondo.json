@@ -1,0 +1,13 @@
+{
+  "map": "rondo",
+  "shard": "steam",
+  "worldSize": 816000,
+  "matches": 743,
+  "samples": 26883523,
+  "droppedAir": 218899,
+  "failures": 0,
+  "failureReasons": {},
+  "sampled": 11625,
+  "layout": "Uint16 x[n], Uint16 y[n] (0..65535 over worldSize), Int32 z[n] cm, Uint8 kind[n]",
+  "generatedAt": "2026-12-23T10:34:26.603Z"
+}
