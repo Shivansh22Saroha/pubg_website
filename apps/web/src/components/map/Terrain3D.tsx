@@ -414,8 +414,13 @@ export default function Terrain3D({
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      // an open dialog or menu takes Escape first
-      if (t?.closest('input, textarea, [contenteditable="true"], [role="dialog"], [role="menu"]'))
+      // an open dialog or menu takes Escape first, and so does text being typed; sliders and
+      // buttons (the height boost, the toolbar) don't
+      if (t?.closest('textarea, [contenteditable="true"], [role="dialog"], [role="menu"]')) return;
+      if (
+        t instanceof HTMLInputElement &&
+        !['range', 'checkbox', 'radio', 'button'].includes(t.type)
+      )
         return;
       onExit();
     };

@@ -129,7 +129,7 @@ export function MapHud({
       </output>
       {/* exact room demo: the zoom stack stands vertical at the bottom right, the map toggles
           under it */}
-      <div ref={controlsRef} className="flex flex-col items-end gap-2">
+      <div ref={controlsRef} className="ml-auto flex flex-col items-end gap-2">
         <div
           role="group"
           aria-label="Zoom"
