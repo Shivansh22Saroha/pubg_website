@@ -2,6 +2,12 @@ import type { AdminStats } from '@rotationlab/shared';
 import type { PrismaClient } from '@prisma/client';
 
 const DAYS = 30;
+/**
+ * Day buckets follow the admin's clock (India, UTC+5:30, no DST) rather than UTC,
+ * so "today" on the charts starts at local midnight, not 5:30 am.
+ */
+export const REPORT_TZ = 'Asia/Kolkata';
+const REPORT_OFFSET_MIN = 330;
 /** the demo owner (seed) has an `.invalid` address — not a person */
 const REAL_USER = `u.deleted_at IS NULL AND u.email NOT LIKE '%.invalid'`;
 
@@ -13,12 +19,23 @@ export function maskEmail(email: string): string {
   return `${local.slice(0, 2)}${'•'.repeat(Math.min(4, Math.max(1, local.length - 2)))}${email.slice(at)}`;
 }
 
-/** zero-fill a day series: every date of the window, oldest first */
-export function fillDays(rows: { day: Date; count: bigint | number }[], now: Date, days = DAYS) {
+/**
+ * Zero-fill a day series: every date of the window, oldest first. `rows[].day` is the
+ * local (REPORT_TZ) midnight as Postgres returns it, i.e. a wall-clock time labelled UTC.
+ */
+export function fillDays(
+  rows: { day: Date; count: bigint | number }[],
+  now: Date,
+  days = DAYS,
+  offsetMin = REPORT_OFFSET_MIN,
+) {
   const byDay = new Map(rows.map((r) => [r.day.toISOString().slice(0, 10), Number(r.count)]));
+  const local = new Date(now.getTime() + offsetMin * 60_000);
   const out: { date: string; count: number }[] = [];
   for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
+    const d = new Date(
+      Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - i),
+    );
     const key = d.toISOString().slice(0, 10);
     out.push({ date: key, count: byDay.get(key) ?? 0 });
   }
@@ -46,11 +63,11 @@ export function createAdminStats(prisma: PrismaClient) {
           (SELECT count(DISTINCT user_id) FROM refresh_tokens WHERE created_at > now() - interval '30 days') AS a30
       `);
       const signups = await prisma.$queryRawUnsafe<{ day: Date; count: bigint }[]>(`
-        SELECT date_trunc('day', u.created_at AT TIME ZONE 'UTC') AS day, count(*) AS count
+        SELECT date_trunc('day', u.created_at AT TIME ZONE '${REPORT_TZ}') AS day, count(*) AS count
         FROM users u WHERE ${REAL_USER} AND u.created_at > now() - interval '${DAYS} days'
         GROUP BY 1`);
       const active = await prisma.$queryRawUnsafe<{ day: Date; count: bigint }[]>(`
-        SELECT date_trunc('day', created_at AT TIME ZONE 'UTC') AS day, count(DISTINCT user_id) AS count
+        SELECT date_trunc('day', created_at AT TIME ZONE '${REPORT_TZ}') AS day, count(DISTINCT user_id) AS count
         FROM refresh_tokens WHERE created_at > now() - interval '${DAYS} days'
         GROUP BY 1`);
       const maps = await prisma.$queryRawUnsafe<{ map_id: string; boards: bigint }[]>(`
