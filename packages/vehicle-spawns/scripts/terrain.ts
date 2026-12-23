@@ -19,7 +19,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAPS, MAP_IDS, mapIdForTelemetry, type MapId } from '@rotationlab/shared';
+import { MAPS, MAP_IDS, type MapId } from '@rotationlab/shared';
 import { NORMAL_MATCH_TYPES } from './telemetry.js';
 
 const API = 'https://api.pubg.com';
@@ -186,11 +186,7 @@ async function main() {
       try {
         const m = await api<Match>(`/shards/${SHARD}/matches/${id}`);
         const { mapName, matchType } = m.data.attributes;
-        const mapId = mapIdForTelemetry(mapName, { [MAP]: names } as Record<
-          MapId,
-          readonly string[]
-        >);
-        if (mapId !== MAP || !NORMAL_MATCH_TYPES.has(matchType)) continue;
+        if (!names.includes(mapName) || !NORMAL_MATCH_TYPES.has(matchType)) continue;
         const url = m.included?.find((i) => i.type === 'asset')?.attributes?.URL;
         if (!url || !url.startsWith('https://telemetry-cdn.pubg.com/')) continue;
         if (used >= PER_MAP) break;
