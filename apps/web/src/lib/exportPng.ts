@@ -106,12 +106,14 @@ export function composeExport(ctx: Ctx, s: ExportSources): void {
     ctx.font = `600 ${t.fontPx}px sans-serif`;
     ctx.fillText(t.text, t.x + t.w / 2, t.y + t.h / 2);
   }
-  ctx.fillStyle = FOOTER_BG;
-  ctx.fillRect(0, s.height - FOOTER_PX, s.width, FOOTER_PX);
-  ctx.fillStyle = FOOTER_FG;
-  ctx.textAlign = 'left';
-  ctx.font = '600 12px sans-serif';
-  ctx.fillText(s.footer, 8, s.height - FOOTER_PX / 2);
+  if (s.footer) {
+    ctx.fillStyle = FOOTER_BG;
+    ctx.fillRect(0, s.height - FOOTER_PX, s.width, FOOTER_PX);
+    ctx.fillStyle = FOOTER_FG;
+    ctx.textAlign = 'left';
+    ctx.font = '600 12px sans-serif';
+    ctx.fillText(s.footer, 8, s.height - FOOTER_PX / 2);
+  }
   ctx.restore();
 }
 
@@ -232,14 +234,24 @@ export async function collectExportSources(
   };
 }
 
-/** Composite → PNG blob at viewport × scale. */
-export async function renderExport(s: ExportSources): Promise<Blob> {
+/** Composite → a canvas at viewport × scale. */
+export function composeCanvas(s: ExportSources): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(s.width * s.scale);
   canvas.height = Math.round(s.height * s.scale);
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas is not available');
   composeExport(ctx, s);
+  return canvas;
+}
+
+/** Composite → PNG blob at viewport × scale. */
+export async function renderExport(s: ExportSources): Promise<Blob> {
+  return canvasToPng(composeCanvas(s));
+}
+
+/** a canvas → PNG blob (a tainted canvas rejects with the browser's SecurityError) */
+export function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((b) => {
       if (b) resolve(b);

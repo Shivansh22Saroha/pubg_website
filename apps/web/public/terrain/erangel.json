@@ -1,0 +1,12 @@
+{
+  "mapId": "erangel",
+  "n": 1024,
+  "worldSize": 816000,
+  "minZ": -2.813,
+  "maxZ": 246.889,
+  "waterLevel": -2.79,
+  "matches": 2000,
+  "samples": 85371696,
+  "measuredPct": 77.8,
+  "generatedAt": "2026-12-23T06:50:11.189Z"
+}

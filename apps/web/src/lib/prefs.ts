@@ -44,4 +44,6 @@ export const prefKeys = {
   recalls: 'recalls',
   /** voice chat: push-to-talk instead of an open mic (FEATURES F19) */
   voicePushToTalk: 'voicePushToTalk',
+  /** 3D terrain view: height boost (FEATURES F26) */
+  terrainBoost: 'terrainBoost',
 } as const;

@@ -1,0 +1,12 @@
+{
+  "mapId": "miramar",
+  "n": 1024,
+  "worldSize": 816000,
+  "minZ": -15.6,
+  "maxZ": 260.439,
+  "waterLevel": -15.6,
+  "matches": 726,
+  "samples": 29001035,
+  "measuredPct": 36.6,
+  "generatedAt": "2026-12-23T10:32:51.127Z"
+}

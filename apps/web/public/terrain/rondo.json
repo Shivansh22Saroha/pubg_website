@@ -1,0 +1,12 @@
+{
+  "mapId": "rondo",
+  "n": 1024,
+  "worldSize": 816000,
+  "minZ": -3.03,
+  "maxZ": 240.356,
+  "waterLevel": -2.81,
+  "matches": 743,
+  "samples": 26883523,
+  "measuredPct": 37.5,
+  "generatedAt": "2026-12-23T10:34:26.603Z"
+}

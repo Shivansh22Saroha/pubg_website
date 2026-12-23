@@ -30,11 +30,13 @@
 | zod | 3.x (or 4.x — pick one for whole monorepo) | validation (from `packages/shared`) |
 | sonner | latest | toasts |
 | motion | 12.x (user-approved 2026-11-21) | animation for the room's React Bits pieces (decoding board name, count-up metres) and the board switcher's sliding blob; `motion/react` only, client components |
+| three | 0.187.x (user-approved 2026-12-23) | the 3D terrain view (FEATURES F26); `three` + `three/addons/controls/OrbitControls.js`, loaded only when 3D opens (`next/dynamic`) |
 | simplify-js | 1.x | stroke point simplification |
 | uuid | 10.x+ (`v7`) | client element/op ids |
 | html-to-image or leaflet-image alternative | latest | PNG export (render tiles + vector canvas to one canvas) |
 | next-themes | – | not needed (dark only in v1) |
 | @sentry/nextjs | 11.x (Phase 10) | browser + Next-server error reports; loaded only when `NEXT_PUBLIC_SENTRY_DSN` is set |
+| numpy 2.3 + opencv-python-headless 4.12 (Python 3.12) | offline data tooling only (2026-12-23): `packages/vehicle-spawns/scripts/terrain-grid.py`, run by the "Terrain" workflow; never in the app or the server |
 | Brevo transactional email API | HTTPS `POST /v3/smtp/email`, no SDK (2026-12-05, user-approved) | AUTH-7 mail on hosts that block SMTP (Render free plan); `EMAIL_PROVIDER=brevo`, `lib/mailer.ts` |
 
 Drawing approach: **custom tool layer on Leaflet**, not Leaflet.draw / Geoman. Elements are rendered as Leaflet vector layers using a shared `L.canvas()` renderer (fast for thousands of shapes) and markers as `L.marker` with `divIcon` SVG. Tools are plain TS classes handling pointer events → produce `ElementInput`. Reason: full control over the data model, realtime previews and undo; plugin editors fight with our sync model.

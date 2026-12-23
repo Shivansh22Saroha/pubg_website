@@ -22,6 +22,8 @@ interface MapHudProps {
   onFit: () => void;
   /** the Vehicles toggle + filter and the Recalls toggle (MapCanvas owns their state) */
   vehicles?: ReactNode;
+  /** 3D view open (F26): the cursor readout and zoom stack drive the flat map, so they hide */
+  threeD?: boolean;
 }
 
 function HudButton({
@@ -68,6 +70,7 @@ export function MapHud({
   onToggleGrid,
   onFit,
   vehicles,
+  threeD = false,
 }: MapHudProps) {
   const [cursor, setCursor] = useState<Pt | null>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
@@ -114,6 +117,7 @@ export function MapHud({
       className="pointer-events-none absolute right-[var(--chrome-right,0px)] bottom-[var(--chrome-bottom,0px)] left-[var(--chrome-left,0px)] z-20 flex items-end justify-between gap-2 p-3 transition-[right] duration-300"
     >
       <output
+        hidden={threeD}
         data-testid="hud-readout"
         aria-label="Cursor position"
         className={cn(
@@ -129,6 +133,7 @@ export function MapHud({
         <div
           role="group"
           aria-label="Zoom"
+          hidden={threeD}
           className={cn(panel, 'flex flex-col items-center gap-0.5 p-1')}
         >
           <HudButton
