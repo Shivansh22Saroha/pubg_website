@@ -310,6 +310,9 @@ export default function MapCanvas({
             onToggleGrid={toggleGrid}
             onFit={fit}
             threeD={threeDShown}
+            viewSwitch={
+              room && !custom ? <TerrainControl on={threeDShown} onChange={setThreeD} /> : undefined
+            }
             vehicles={
               custom ? undefined : (
                 <>
@@ -320,7 +323,6 @@ export default function MapCanvas({
                       <RecallControl on={recalls} onChange={setRecalls} data={recallData} />
                     </>
                   )}
-                  {room && <TerrainControl on={threeDShown} onChange={setThreeD} />}
                 </>
               )
             }

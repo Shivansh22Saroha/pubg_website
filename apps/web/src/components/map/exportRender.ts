@@ -88,6 +88,12 @@ export interface BoardExportRequest {
   footer: string;
   /** the grid's letter pills (default on); the 3D view draws the grid lines only */
   gridLabels?: boolean;
+  /**
+   * 'all' (default, exports); the 3D view (F26) draws its ground in two layers: 'base' = the
+   * map art only (once), 'overlay' = grid + drawings on a clear canvas (on every board change,
+   * without reloading a single tile)
+   */
+  part?: 'all' | 'base' | 'overlay';
 }
 
 /**
@@ -100,18 +106,14 @@ export async function renderBoardExport(req: BoardExportRequest): Promise<Blob> 
   return canvasToPng(await renderBoardCanvas(req));
 }
 
-/**
- * The same picture as an export, as a canvas (`cssWidth × EXPORT_SCALE` px wide): the 3D view
- * (F26) drapes the whole map rendered this way over the terrain, so drawings sit on the ground
- * exactly as they look in 2D.
- */
-export async function renderBoardCanvas(req: BoardExportRequest): Promise<HTMLCanvasElement> {
-  const { info, rect, cssWidth, cssHeight } = req;
-  const scale = EXPORT_SCALE;
-  const k = cssWidth / (rect.x1 - rect.x0); // CSS px per world unit
-
-  // 1. the map art, at the export's resolution
-  const images: ExportSources['images'] = [];
+/** the low-res picture, then the tiles (or a custom map's image) covering the request */
+async function loadMapArt(
+  req: BoardExportRequest,
+  images: ExportSources['images'],
+  k: number,
+  scale: number,
+) {
+  const { info, rect, cssWidth } = req;
   const full: WorldRect = { x0: 0, y0: 0, x1: info.worldSize, y1: info.worldSize };
   const base = await loadImage(info.backgroundUrl);
   if (base) images.push({ ...worldToExportRect(full, rect, cssWidth, scale), img: base });
@@ -128,6 +130,37 @@ export async function renderBoardCanvas(req: BoardExportRequest): Promise<HTMLCa
     tiles.forEach((t, i) => {
       const img = loaded[i];
       if (img) images.push({ ...worldToExportRect(t.world, rect, cssWidth, scale), img });
+    });
+  }
+}
+
+/**
+ * The same picture as an export, as a canvas (`cssWidth × EXPORT_SCALE` px wide): the 3D view
+ * (F26) drapes the whole map rendered this way over the terrain, so drawings sit on the ground
+ * exactly as they look in 2D.
+ */
+export async function renderBoardCanvas(req: BoardExportRequest): Promise<HTMLCanvasElement> {
+  const { info, rect, cssWidth, cssHeight } = req;
+  const scale = EXPORT_SCALE;
+  const k = cssWidth / (rect.x1 - rect.x0); // CSS px per world unit
+
+  const part = req.part ?? 'all';
+
+  // 1. the map art, at the export's resolution
+  const images: ExportSources['images'] = [];
+  if (part !== 'overlay') await loadMapArt(req, images, k, scale);
+  if (part === 'base') {
+    return composeCanvas({
+      width: cssWidth,
+      height: cssHeight,
+      scale,
+      images,
+      grid: null,
+      gridLabels: [],
+      vectors: [],
+      markers: [],
+      texts: [],
+      footer: '',
     });
   }
 
@@ -189,6 +222,7 @@ export async function renderBoardCanvas(req: BoardExportRequest): Promise<HTMLCa
     });
     return composeCanvas({
       ...sources,
+      transparent: part === 'overlay',
       width: cssWidth,
       height: cssHeight,
       images,

@@ -3,8 +3,11 @@ import { composeExport, FOOTER_PX, type Ctx, type ExportSources } from '@/lib/ex
 import { BOOST_DEFAULT, clampBoost, readBoost, writeBoost } from '@/lib/terrain';
 import {
   applyHeights,
+  averageTerrain,
   buildGrid,
   marchRay,
+  meshSize,
+  objectNormals,
   sceneToWorld,
   textureCssWidth,
   worldToScene,
@@ -64,6 +67,42 @@ describe('3D terrain geometry (FEATURES F26)', () => {
     expect(textureCssWidth(4096, false)).toBe(2048);
     expect(textureCssWidth(2048, false)).toBe(1024);
     expect(textureCssWidth(16384, true)).toBe(1024);
+  });
+});
+
+describe('lighter mesh, sharp lighting', () => {
+  it('averages blocks for the coarse mesh', () => {
+    const h = Float32Array.from([1, 3, 5, 7, 2, 2, 6, 6, 0, 0, 0, 0, 4, 4, 8, 8]);
+    expect([...averageTerrain(h, 4, 2)]).toEqual([2, 6, 2, 4]);
+    expect(averageTerrain(h, 4, 1)).toBe(h);
+    expect(() => averageTerrain(h, 4, 3)).toThrow();
+  });
+
+  it('uses 512 vertices a side on computers and 256 on phones', () => {
+    expect(meshSize(1024, false)).toBe(512);
+    expect(meshSize(1024, true)).toBe(256);
+    expect(meshSize(128, false)).toBe(128);
+  });
+
+  it('packs flat ground as straight up and tilts normals down the slope', () => {
+    const flat = objectNormals(new Float32Array(9), 3, 10);
+    expect([...flat.slice(0, 4)]).toEqual([128, 255, 128, 255]);
+    // ground rising 1 m per 1 m eastward: the normal leans west (−x), 45°
+    const ramp = Float32Array.from({ length: 9 }, (_, i) => (i % 3) * 10);
+    const centre = objectNormals(ramp, 3, 10).slice(4 * 4, 4 * 4 + 4);
+    expect(centre[0]).toBe(Math.round((-Math.SQRT1_2 * 0.5 + 0.5) * 255));
+    expect(centre[1]).toBe(Math.round((Math.SQRT1_2 * 0.5 + 0.5) * 255));
+    expect(centre[2]).toBe(128);
+  });
+
+  it('stores rows south-first to match the mesh uv', () => {
+    // only the north row (r = 0) is high: its slope shows in the last texture row
+    const h = Float32Array.from([9, 9, 9, 0, 0, 0, 0, 0, 0]);
+    const t = objectNormals(h, 3, 1);
+    const northRowZ = t[(2 * 3 + 1) * 4 + 2] ?? 0;
+    const southRowZ = t[(0 * 3 + 1) * 4 + 2] ?? 0;
+    expect(northRowZ).toBeGreaterThan(128); // falls away southward: normal leans +z
+    expect(southRowZ).toBe(128);
   });
 });
 

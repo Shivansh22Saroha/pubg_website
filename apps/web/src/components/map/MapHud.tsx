@@ -24,6 +24,8 @@ interface MapHudProps {
   vehicles?: ReactNode;
   /** 3D view open (F26): the cursor readout and zoom stack drive the flat map, so they hide */
   threeD?: boolean;
+  /** the 3D / 2D switch (F26): its own button above the zoom stack, not one of the toggles */
+  viewSwitch?: ReactNode;
 }
 
 function HudButton({
@@ -71,6 +73,7 @@ export function MapHud({
   onFit,
   vehicles,
   threeD = false,
+  viewSwitch,
 }: MapHudProps) {
   const [cursor, setCursor] = useState<Pt | null>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
@@ -130,6 +133,7 @@ export function MapHud({
       {/* exact room demo: the zoom stack stands vertical at the bottom right, the map toggles
           under it */}
       <div ref={controlsRef} className="ml-auto flex flex-col items-end gap-2">
+        {viewSwitch}
         <div
           role="group"
           aria-label="Zoom"

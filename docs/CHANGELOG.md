@@ -13,6 +13,9 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Changed
+- 2026-12-23 — 3D view (F26) performance: the terrain mesh is 512² on computers and 256² on phones (4× fewer triangles; the full 1024² detail is kept as an object-space normal map); height boost is a y-scale (no per-step vertex/normal rebuild); the ground is two layers — map art drawn once, grid + drawings on a clear 2048 px layer blended in the shader and redrawn without reloading tiles; render resolution capped at 1.5× (1.25× and no MSAA on phones). The 3D switch is its own labelled "3D" / "2D" button above the zoom stack (the "Back to 2D" bar button is gone).
+
 ### Added
 - 2026-12-23 — **3D terrain view** (FEATURES F26): a 3D toggle in rooms on Erangel, Miramar and Rondo shows the board on the real terrain, every drawing draped on the ground, tap for height, height boost, Escape back to 2D. Terrain from 2,000 PUBG PC matches per map (85 M height readings for Erangel), 8 m grid. New "Terrain" workflow + `scripts/terrain.ts` / `terrain-grid.py` to rebuild a map. Dependency: `three` 0.187.0 (+ `@types/three` 0.187.0); tooling: numpy 2.3.5, opencv-python-headless 4.12.0.88 (workflow only).
 
