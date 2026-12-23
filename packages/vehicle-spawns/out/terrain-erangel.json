@@ -1,0 +1,11 @@
+{
+  "map": "erangel",
+  "shard": "steam",
+  "worldSize": 816000,
+  "matches": 2000,
+  "samples": 85371696,
+  "droppedAir": 676390,
+  "failures": 4615,
+  "layout": "Uint16 x[n], Uint16 y[n] (0..65535 over worldSize), Int32 z[n] cm, Uint8 kind[n]",
+  "generatedAt": "2026-12-23T06:50:11.189Z"
+}
