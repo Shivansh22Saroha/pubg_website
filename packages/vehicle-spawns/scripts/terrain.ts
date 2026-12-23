@@ -44,8 +44,10 @@ async function api<T>(p: string): Promise<T> {
     const res = await fetch(`${API}${p}`, {
       headers: { authorization: `Bearer ${KEY}`, accept: 'application/vnd.api+json' },
     });
-    if (res.status === 429 && attempt < 4) {
-      await new Promise((r) => setTimeout(r, 15_000));
+    // the key allows a few requests a minute on some endpoints: wait it out, don't give up
+    if (res.status === 429 && attempt < 10) {
+      const wait = Number(res.headers.get('retry-after')) || 20;
+      await new Promise((r) => setTimeout(r, Math.min(60, wait) * 1000));
       continue;
     }
     if (!res.ok) throw new Error(`${p} → HTTP ${res.status}`);
@@ -175,6 +177,7 @@ async function main() {
   let used = 0;
   let next = 0;
   let failures = 0;
+  const reasons = new Map<string, number>();
   let airTotal = 0;
   async function worker() {
     while (next < ids.length && used < PER_MAP) {
@@ -199,7 +202,9 @@ async function main() {
         if (used % 25 === 0) console.log(`${used} matches, ${store.n} samples`);
       } catch (err) {
         failures++;
-        console.warn(`match ${id}: ${(err as Error).message}`);
+        const why = (err as Error).message.replace(/[0-9a-f-]{36}/g, '<id>');
+        reasons.set(why, (reasons.get(why) ?? 0) + 1);
+        if (failures <= 20) console.warn(`match ${id}: ${(err as Error).message}`);
       }
     }
   }
@@ -222,6 +227,8 @@ async function main() {
     samples: n,
     droppedAir: airTotal,
     failures,
+    failureReasons: Object.fromEntries([...reasons].sort((a, b) => b[1] - a[1]).slice(0, 8)),
+    sampled: ids.length,
     layout: 'Uint16 x[n], Uint16 y[n] (0..65535 over worldSize), Int32 z[n] cm, Uint8 kind[n]',
     generatedAt: new Date().toISOString(),
   };
