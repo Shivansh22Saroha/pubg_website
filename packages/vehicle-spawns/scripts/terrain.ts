@@ -4,7 +4,8 @@
  *
  *   PUBG_API_KEY=… TERRAIN_MAP=erangel pnpm --filter vehicle-spawns terrain
  *
- * Every LogPlayerPosition event carries the player's x, y and z (cm). Players walk, drive and
+ * Position pings, damage, kills, pickups, heals, landings and most other events carry the
+ * player's x, y and z (cm). Players walk, drive and
  * swim over nearly the whole map, so many matches together sample the ground surface; the lowest
  * readings in each spot are the ground (upper floors, jumps and vaults sit above it). Positions
  * in the plane or on a parachute are dropped here; the gridding step (done offline) takes a low
@@ -12,7 +13,7 @@
  *
  * Output (OUT_DIR, default ./out): terrain-<map>.bin — N records as four packed arrays
  * (Uint16 x, Uint16 y scaled 0..65535 over worldSize; Int32 z in cm; Uint8 kind 0 foot,
- * 1 wheeled vehicle, 2 boat/swimming-vehicle) — and terrain-<map>.json with counts and metadata.
+ * 1 wheeled vehicle, 2 boat, 3 parachute landing) — and terrain-<map>.json with counts and metadata.
  * No player names, ids or anything else from the match leaves this script.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -25,7 +26,7 @@ const API = 'https://api.pubg.com';
 const KEY = process.env.PUBG_API_KEY ?? '';
 const SHARD = process.env.PUBG_SHARD ?? 'steam';
 const MAP = (process.env.TERRAIN_MAP ?? 'erangel') as MapId;
-const PER_MAP = Number(process.env.MATCHES_PER_MAP ?? 300);
+const PER_MAP = Number(process.env.MATCHES_PER_MAP ?? 2000);
 const SAMPLE_DAYS = Math.min(14, Math.max(1, Number(process.env.SAMPLE_DAYS ?? 3) || 3));
 const PKG_DIR = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const OUT_DIR = path.resolve(PKG_DIR, process.env.OUT_DIR ?? 'out');
@@ -64,7 +65,19 @@ interface PosEvent {
   _T?: unknown;
   character?: { location?: Loc };
   vehicle?: { vehicleType?: unknown; vehicleId?: unknown } | null;
+  [k: string]: unknown;
 }
+
+/** event fields that hold a player with a location (damage, kills, pickups, heals, landings…) */
+const ACTORS = [
+  'character',
+  'attacker',
+  'victim',
+  'killer',
+  'finisher',
+  'dBNOMaker',
+  'reviver',
+] as const;
 
 /** growable packed sample store */
 class Store {
@@ -103,28 +116,37 @@ function collect(events: unknown, world: number, out: Store): [number, number] {
   for (const raw of events) {
     if (typeof raw !== 'object' || raw === null) continue;
     const e = raw as PosEvent;
-    if (e._T !== 'LogPlayerPosition') continue;
-    const l = e.character?.location;
-    if (!l || typeof l.x !== 'number' || typeof l.y !== 'number' || typeof l.z !== 'number')
-      continue;
-    if (!Number.isFinite(l.x) || !Number.isFinite(l.y) || !Number.isFinite(l.z)) continue;
-    if (l.x < 0 || l.y < 0 || l.x > world || l.y > world || l.z < -20_000 || l.z > 150_000)
-      continue;
-    const v = e.vehicle;
-    const vt = typeof v?.vehicleType === 'string' ? v.vehicleType : '';
-    const vid = typeof v?.vehicleId === 'string' ? v.vehicleId : '';
-    if (AIR.test(vt) || AIR.test(vid)) {
-      air++;
-      continue;
+    const t = typeof e._T === 'string' ? e._T : '';
+    if (!t || (/parachute/i.test(t) && t !== 'LogParachuteLanding')) continue;
+    // position pings say whether the player is in a vehicle (and drop the plane and parachute)
+    let kind = t === 'LogParachuteLanding' ? 3 : 0;
+    if (t === 'LogPlayerPosition') {
+      const v = e.vehicle;
+      const vt = typeof v?.vehicleType === 'string' ? v.vehicleType : '';
+      const vid = typeof v?.vehicleId === 'string' ? v.vehicleId : '';
+      if (AIR.test(vt) || AIR.test(vid)) {
+        air++;
+        continue;
+      }
+      kind = vt === 'FloatingVehicle' ? 2 : vt ? 1 : 0;
     }
-    const kind = vt === 'FloatingVehicle' ? 2 : vt ? 1 : 0;
-    out.push(
-      Math.round((l.x / world) * 65535),
-      Math.round((l.y / world) * 65535),
-      Math.round(l.z),
-      kind,
-    );
-    kept++;
+    for (const key of ACTORS) {
+      const who = e[key];
+      if (typeof who !== 'object' || who === null) continue;
+      const l = (who as { location?: Loc }).location;
+      if (!l || typeof l.x !== 'number' || typeof l.y !== 'number' || typeof l.z !== 'number')
+        continue;
+      if (!Number.isFinite(l.x) || !Number.isFinite(l.y) || !Number.isFinite(l.z)) continue;
+      if (l.x <= 0 || l.y <= 0 || l.x >= world || l.y >= world || l.z < -20_000 || l.z > 150_000)
+        continue;
+      out.push(
+        Math.round((l.x / world) * 65535),
+        Math.round((l.y / world) * 65535),
+        Math.round(l.z),
+        kind,
+      );
+      kept++;
+    }
   }
   return [kept, air];
 }

@@ -20,7 +20,7 @@ concurrency: { group: terrain-proto, cancel-in-progress: false }
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
@@ -41,8 +41,8 @@ jobs:
         env:
           PUBG_API_KEY: ${{ secrets.PUBG_API_KEY }}
           TERRAIN_MAP: erangel
-          MATCHES_PER_MAP: '350'
-          SAMPLE_DAYS: '3'
+          MATCHES_PER_MAP: '2000'
+          SAMPLE_DAYS: '14'
         run: pnpm --filter vehicle-spawns terrain | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Map art (resized)
@@ -55,6 +55,7 @@ jobs:
             const src = '/tmp/erangel.png', out = '../vehicle-spawns/out/';
             sharp.cache(false); sharp.concurrency(2);
             Promise.all([
+              sharp(src, { limitInputPixels: false }).resize(8192, 8192).jpeg({ quality: 84, mozjpeg: true }).toFile(out + 'erangel-8192.jpg'),
               sharp(src, { limitInputPixels: false }).resize(4096, 4096).jpeg({ quality: 82, mozjpeg: true }).toFile(out + 'erangel-4096.jpg'),
               sharp(src, { limitInputPixels: false }).resize(2048, 2048).jpeg({ quality: 80, mozjpeg: true }).toFile(out + 'erangel-2048.jpg'),
             ]).then(r => console.log(JSON.stringify(r)));
@@ -66,7 +67,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          gzip -9 packages/vehicle-spawns/out/terrain-erangel.bin
+          cd packages/vehicle-spawns/out
+          gzip -6 terrain-erangel.bin
+          split -b 90m -d terrain-erangel.bin.gz terrain-erangel.bin.gz.part
+          rm terrain-erangel.bin.gz
+          ls -la | tee -a "$GITHUB_STEP_SUMMARY"
+          cd -
           git add -f packages/vehicle-spawns/out
           git commit -m "Terrain samples (run ${GITHUB_RUN_ID})"
           git push origin "$branch"
