@@ -1,0 +1,15 @@
+{
+  "map": "rondo",
+  "shard": "steam",
+  "worldSize": 816000,
+  "matches": 0,
+  "samples": 0,
+  "droppedAir": 0,
+  "failures": 11625,
+  "failureReasons": {
+    "Cannot read properties of undefined (reading 'includes')": 11625
+  },
+  "sampled": 11625,
+  "layout": "Uint16 x[n], Uint16 y[n] (0..65535 over worldSize), Int32 z[n] cm, Uint8 kind[n]",
+  "generatedAt": "2026-12-23T10:26:30.391Z"
+}
