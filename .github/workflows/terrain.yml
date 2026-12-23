@@ -1,0 +1,102 @@
+name: Terrain
+
+# Rebuilds apps/web/public/terrain/<map>.{json,bin} (FEATURES F26: the 3D view) from PUBG's
+# official API (packages/vehicle-spawns): every player position in a sample of recent PC
+# matches carries a height, and across thousands of matches the lowest readings in each spot
+# trace the ground. scripts/terrain.ts collects them; scripts/terrain-grid.py grids them,
+# using the map's official art for water and buildings.
+# Run by hand from the Actions tab. Needs the repo secret PUBG_API_KEY (developer.pubg.com).
+# It pushes the result (and a hillshade-vs-art preview to check) to a new
+# data/terrain-<map>-<run> branch; review and merge it through a pull request.
+on:
+  workflow_dispatch:
+    inputs:
+      map:
+        description: Map
+        type: choice
+        options: [erangel, miramar, rondo]
+        required: true
+      matches:
+        description: Matches to read (more = more of the map measured, slower)
+        default: '2000'
+        required: true
+      sample_days:
+        description: Days of match samples to read (1-14)
+        default: '14'
+        required: true
+
+permissions:
+  contents: write # push the data branch only
+
+concurrency: { group: terrain, cancel-in-progress: false }
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install
+        run: |
+          pnpm install --frozen-lockfile
+          pip install numpy==2.3.5 opencv-python-headless==4.12.0.88
+
+      - name: Build shared
+        run: pnpm --filter @rotationlab/shared build
+
+      - name: Collect height samples
+        env:
+          PUBG_API_KEY: ${{ secrets.PUBG_API_KEY }}
+          TERRAIN_MAP: ${{ inputs.map }}
+          MATCHES_PER_MAP: ${{ inputs.matches }}
+          SAMPLE_DAYS: ${{ inputs.sample_days }}
+          OUT_DIR: /tmp/terrain
+        run: |
+          case "$MATCHES_PER_MAP" in ''|*[!0-9]*) echo "matches must be a number"; exit 1;; esac
+          case "$SAMPLE_DAYS" in ''|*[!0-9]*) echo "sample_days must be a number"; exit 1;; esac
+          pnpm --filter vehicle-spawns terrain | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Map art
+        env:
+          MAP: ${{ inputs.map }}
+        run: |
+          case "$MAP" in erangel) art=Erangel;; miramar) art=Miramar;; rondo) art=Rondo;; *) exit 1;; esac
+          curl -fsSL -o /tmp/art.png \
+            "https://media.githubusercontent.com/media/pubg/api-assets/master/Assets/Maps/${art}_Main_No_Text_High_Res.png"
+          cd packages/map-tiles
+          node -e "require('sharp')('/tmp/art.png', { limitInputPixels: false }).resize(8192, 8192).jpeg({ quality: 90 }).toFile('/tmp/terrain/art.jpg').then(() => console.log('art ok'))"
+
+      - name: Grid
+        env:
+          MAP: ${{ inputs.map }}
+        run: |
+          python3 -I packages/vehicle-spawns/scripts/terrain-grid.py \
+            "/tmp/terrain/terrain-$MAP.bin" "/tmp/terrain/terrain-$MAP.json" /tmp/terrain/art.jpg \
+            apps/web/public/terrain | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p packages/vehicle-spawns/previews
+          mv "apps/web/public/terrain/$MAP-preview.jpg" packages/vehicle-spawns/previews/
+
+      - name: Push to a data branch
+        env:
+          MAP: ${{ inputs.map }}
+        run: |
+          branch="data/terrain-${MAP}-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add "apps/web/public/terrain/$MAP.json" "apps/web/public/terrain/$MAP.bin" packages/vehicle-spawns/previews
+          git commit -m "Terrain for $MAP from PUBG API (run ${GITHUB_RUN_ID})"
+          git push origin "$branch"
+          echo "Pushed **$branch** — check previews/$MAP-preview.jpg, drop it, open a pull request." >> "$GITHUB_STEP_SUMMARY"

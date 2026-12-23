@@ -24,6 +24,7 @@ export * from './schemas/rooms.js';
 export * from './schemas/share.js';
 export * from './schemas/snapshots.js';
 export * from './vehicleSpawns.js';
+export * from './terrain.js';
 export * from './recalls.js';
 export * from './voice.js';
 export * from './text.js';

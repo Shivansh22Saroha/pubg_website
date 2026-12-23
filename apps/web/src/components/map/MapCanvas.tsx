@@ -2,6 +2,7 @@
 
 import { RouteLayer } from './RouteLayer';
 import 'leaflet/dist/leaflet.css';
+import dynamic from 'next/dynamic';
 import type { Pt } from '@rotationlab/shared';
 import type L from 'leaflet';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -23,12 +24,27 @@ import { Minimap } from './Minimap';
 import { RecallControl } from './RecallControl';
 import { RECALL_PANE, RecallLayer } from './RecallLayer';
 import { VehicleControl } from './VehicleControl';
+import { TerrainControl } from './TerrainControl';
 import { VEHICLE_PANE, VehicleLayer } from './VehicleLayer';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 
 export type BaseVariant = 'labels' | 'clean';
 
 const tilesBase = env.NEXT_PUBLIC_TILES_BASE_URL.replace(/\/$/, '');
+
+/** Three.js and the terrain files load only when someone opens 3D (FEATURES F26) */
+const Terrain3D = dynamic(() => import('./Terrain3D'), {
+  ssr: false,
+  loading: () => (
+    <div
+      data-testid="terrain-3d"
+      data-state="loading"
+      className="absolute inset-0 z-[15] grid place-items-center bg-bg text-sm text-text-muted"
+    >
+      Loading 3D…
+    </div>
+  ),
+});
 const tileUrl = (path: string) => `${tilesBase}/${path}/{z}/{y}/{x}.webp`;
 
 /**
@@ -114,6 +130,17 @@ export default function MapCanvas({
   const recallData = useRecallData(info.kind === 'pubg' ? info.mapId : 'erangel', !custom);
   const recallsShown = recalls && !custom && recallData.status === 'ready';
 
+  // 3D terrain view (F26): rooms on PUBG maps only. The flat map stays mounted underneath, so
+  // switching back is instant and the board's state never moves.
+  const [threeD, setThreeD] = useState(false);
+  const threeDShown = threeD && room && !custom;
+  const exitThreeD = useCallback(() => {
+    setThreeD(false);
+  }, []);
+  useEffect(() => {
+    if (threeDShown) onCursor?.(null); // the pointer is on the 3D view now, not the map
+  }, [threeDShown, onCursor]);
+
   const toggleLabels = useCallback(() => {
     setVariant((v) => (v === 'labels' ? 'clean' : 'labels'));
   }, []);
@@ -173,6 +200,7 @@ export default function MapCanvas({
         data-grid={grid ? 'on' : 'off'}
         data-vehicles={vehicles.on && !custom ? 'on' : 'off'}
         data-recalls={recallsShown ? 'on' : 'off'}
+        data-view={threeDShown ? '3d' : '2d'}
         data-center={view.center}
         data-zoom={view.zoom}
         className={cn(
@@ -180,7 +208,10 @@ export default function MapCanvas({
           room && 'rl-room-map',
         )}
       >
-        <div className="absolute inset-0 isolate">
+        <div
+          className={cn('absolute inset-0 isolate', threeDShown && 'invisible')}
+          aria-hidden={threeDShown || undefined}
+        >
           <MapContainer
             ref={setMap}
             crs={crs}
@@ -262,10 +293,13 @@ export default function MapCanvas({
             {children}
           </MapContainer>
         </div>
+        {threeDShown && <Terrain3D info={info} variant={variant} grid={grid} onExit={exitThreeD} />}
         {room && <div aria-hidden className="rl-vignette" />}
-        {map && grid && <GridLabels map={map} worldSize={worldSize} cells={gridCells} />}
-        {overlay}
-        {map && minimap && !phone && <Minimap map={map} info={info} />}
+        {map && grid && !threeDShown && (
+          <GridLabels map={map} worldSize={worldSize} cells={gridCells} />
+        )}
+        {!threeDShown && overlay}
+        {map && minimap && !phone && !threeDShown && <Minimap map={map} info={info} />}
         {map && (
           <MapHud
             map={map}
@@ -275,11 +309,18 @@ export default function MapCanvas({
             onToggleLabels={custom ? undefined : toggleLabels}
             onToggleGrid={toggleGrid}
             onFit={fit}
+            threeD={threeDShown}
             vehicles={
               custom ? undefined : (
                 <>
-                  <VehicleControl prefs={vehicles} onChange={setVehicles} data={spawnData} />
-                  <RecallControl on={recalls} onChange={setRecalls} data={recallData} />
+                  {/* vehicle spawns and recall towers aren't part of the 3D ground (yet) */}
+                  {!threeDShown && (
+                    <>
+                      <VehicleControl prefs={vehicles} onChange={setVehicles} data={spawnData} />
+                      <RecallControl on={recalls} onChange={setRecalls} data={recallData} />
+                    </>
+                  )}
+                  {room && <TerrainControl on={threeDShown} onChange={setThreeD} />}
                 </>
               )
             }

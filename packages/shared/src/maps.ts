@@ -154,7 +154,8 @@ export const MAPS: Readonly<Record<MapId, MapConfig>> = {
     'Rondo',
     ['Neon_Main'],
     { sourceSize: 8192, paddedSize: 8192, maxNativeZoom: 5 },
-    // TODO(phase0): verify Rondo world size is 816 000 cm (8×8 km) before release.
+    // 816 000 cm, confirmed 2026-12-23 from PUBG telemetry: 743 Rondo matches put players
+    // across 0.26–7.92 km on both axes, inside an 8.16 km square (F26 terrain collection).
     DEFAULT_WORLD_SIZE,
   ),
 };

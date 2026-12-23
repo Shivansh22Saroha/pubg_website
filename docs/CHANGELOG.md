@@ -13,6 +13,12 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added
+- 2026-12-23 — **3D terrain view** (FEATURES F26): a 3D toggle in rooms on Erangel, Miramar and Rondo shows the board on the real terrain, every drawing draped on the ground, tap for height, height boost, Escape back to 2D. Terrain from 2,000 PUBG PC matches per map (85 M height readings for Erangel), 8 m grid. New "Terrain" workflow + `scripts/terrain.ts` / `terrain-grid.py` to rebuild a map. Dependency: `three` 0.187.0 (+ `@types/three` 0.187.0); tooling: numpy 2.3.5, opencv-python-headless 4.12.0.88 (workflow only).
+
+### Changed
+- 2026-12-23 — Export renderer split into `renderBoardCanvas` (canvas) + PNG step; an empty footer leaves the credit strip off (the 3D ground texture).
+
 ### Security
 - 2026-12-22 — Pinned `vite` to 8.3.7 (GHSA-p4f5-76q4-ffq7, dev-server RCE). Only reached through `@sentry/nextjs` → `@sentry/cloudflare`; the production site never runs a Vite dev server, but the audit gate blocks on it.
 

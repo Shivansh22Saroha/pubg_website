@@ -6,12 +6,13 @@ import { env } from '@/env';
 import type { BoardMapInfo } from '@/lib/boardMap';
 import { createCrs, toLatLng } from '@/lib/coords';
 import {
+  canvasToPng,
   collectExportSources,
+  composeCanvas,
   EXPORT_SCALE,
   exportGridLabels,
   exportTileZoom,
   exportTiles,
-  renderExport,
   worldToExportRect,
   type ExportSources,
   type WorldRect,
@@ -83,7 +84,10 @@ export interface BoardExportRequest {
   rect: WorldRect;
   cssWidth: number;
   cssHeight: number;
+  /** the credit strip along the bottom; '' leaves it off (the 3D ground texture) */
   footer: string;
+  /** the grid's letter pills (default on); the 3D view draws the grid lines only */
+  gridLabels?: boolean;
 }
 
 /**
@@ -93,6 +97,15 @@ export interface BoardExportRequest {
  * Works for the current view and for the whole map, whatever is on screen.
  */
 export async function renderBoardExport(req: BoardExportRequest): Promise<Blob> {
+  return canvasToPng(await renderBoardCanvas(req));
+}
+
+/**
+ * The same picture as an export, as a canvas (`cssWidth × EXPORT_SCALE` px wide): the 3D view
+ * (F26) drapes the whole map rendered this way over the terrain, so drawings sit on the ground
+ * exactly as they look in 2D.
+ */
+export async function renderBoardCanvas(req: BoardExportRequest): Promise<HTMLCanvasElement> {
   const { info, rect, cssWidth, cssHeight } = req;
   const scale = EXPORT_SCALE;
   const k = cssWidth / (rect.x1 - rect.x0); // CSS px per world unit
@@ -174,22 +187,23 @@ export async function renderBoardExport(req: BoardExportRequest): Promise<Blob> 
       footer: req.footer,
       dpr: scale,
     });
-    return await renderExport({
+    return composeCanvas({
       ...sources,
       width: cssWidth,
       height: cssHeight,
       images,
-      gridLabels: req.grid
-        ? exportGridLabels(
-            rect,
-            cssWidth,
-            cssHeight,
-            info.worldSize,
-            info.gridCells,
-            GRID_COLUMN_LETTERS,
-            GRID_ROW_LETTERS,
-          )
-        : [],
+      gridLabels:
+        req.grid && req.gridLabels !== false
+          ? exportGridLabels(
+              rect,
+              cssWidth,
+              cssHeight,
+              info.worldSize,
+              info.gridCells,
+              GRID_COLUMN_LETTERS,
+              GRID_ROW_LETTERS,
+            )
+          : [],
     });
   } finally {
     renderer?.destroy();
