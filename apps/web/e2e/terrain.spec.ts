@@ -60,8 +60,11 @@ test('3D view: open, read a height, boost remembered, Escape back to the flat ma
     timeout: 30_000,
   });
   await expect(page.getByTestId('terrain-boost')).toHaveValue('3');
-  await page.getByTestId('terrain-exit').click();
+  // the same 3D button, now lit and reading "2D", goes back
+  await expect(page.getByTestId('terrain-toggle')).toHaveText('2D');
+  await page.getByTestId('terrain-toggle').click();
   await expect(canvas).toHaveAttribute('data-view', '2d');
+  await expect(page.getByTestId('terrain-toggle')).toHaveText('3D');
 });
 
 test('3D view: a map without terrain data says so instead of breaking', async ({ page }) => {
@@ -72,6 +75,6 @@ test('3D view: a map without terrain data says so instead of breaking', async ({
   await page.getByTestId('terrain-toggle').click();
   await expect(page.getByTestId('terrain-3d')).toHaveAttribute('data-state', 'none');
   await expect(page.getByText('No 3D terrain for Erangel yet.')).toBeVisible();
-  await page.getByTestId('terrain-exit').click();
+  await page.getByTestId('terrain-toggle').click();
   await expect(page.getByTestId('map-canvas')).toHaveAttribute('data-view', '2d');
 });

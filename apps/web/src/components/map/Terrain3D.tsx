@@ -1,13 +1,12 @@
 'use client';
 
 import {
-  downsampleTerrain,
   gridRef,
   PUBG_METRES_PER_UNIT,
   terrainHeightAt,
   type TerrainMeta,
 } from '@rotationlab/shared';
-import { RotateCcw, Map as MapIcon } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -24,8 +23,11 @@ import {
 } from '@/lib/terrain';
 import {
   applyHeights,
+  averageTerrain,
   buildGrid,
   marchRay,
+  meshSize,
+  objectNormals,
   sceneToWorld,
   textureCssWidth,
   type Grid,
@@ -36,15 +38,20 @@ import { usePlayersStore } from '@/stores/playersStore';
 import { useSelectionStore } from '@/stores/selectionStore';
 import { renderBoardCanvas } from './exportRender';
 
-/** a redraw of the ground texture waits this long after the last change to the board */
-const TEXTURE_DEBOUNCE_MS = 600;
+/** a redraw of the drawings layer waits this long after the last change to the board */
+const OVERLAY_DEBOUNCE_MS = 400;
+/** the drawings layer's CSS width (×2 px): lines and labels read well from above at this size */
+const OVERLAY_CSS = 1024;
 
 type ViewState = 'loading' | 'ready' | 'none' | 'no-webgl';
 
 /** the handle the React side uses to drive the scene */
 interface SceneApi {
   setBoost: (b: number) => void;
-  setTexture: (canvas: HTMLCanvasElement) => void;
+  /** the map art (drawn once per map / labels choice) */
+  setBase: (canvas: HTMLCanvasElement) => void;
+  /** grid + drawings on a clear canvas, blended over the art on the GPU */
+  setOverlay: (canvas: HTMLCanvasElement) => void;
   reset: () => void;
   probe: (clientX: number, clientY: number) => { label: string; metres: number } | null;
   maxTextureSize: number;
@@ -105,21 +112,32 @@ function createScene(
   try {
     renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: !small,
       powerPreference: 'high-performance',
     });
   } catch {
     return null;
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // fill rate is what costs on high-density screens: draw a little below their full density
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, small ? 1.25 : 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-  // phones: every other row and column (a quarter of the triangles)
-  const step = small && meta.n >= 1024 ? 2 : 1;
-  const n = meta.n / step;
-  const h = downsampleTerrain(heights, meta.n, step);
+  // a coarse mesh (512² on computers, 256² on phones) carries the shape; the full-detail
+  // heights live on as a normal map, so hills and ridges stay sharp in the light
+  const n = meshSize(meta.n, small);
+  const h = averageTerrain(heights, meta.n, meta.n / n);
   const grid: Grid = { n, sideM: meta.worldSize * PUBG_METRES_PER_UNIT };
   const side = grid.sideM;
+  const nn = small ? Math.min(meta.n, 512) : meta.n;
+  const normals = new THREE.DataTexture(
+    objectNormals(averageTerrain(heights, meta.n, meta.n / nn), nn, side / nn),
+    nn,
+    nn,
+  );
+  normals.generateMipmaps = true;
+  normals.minFilter = THREE.LinearMipmapLinearFilter;
+  normals.magFilter = THREE.LinearFilter;
+  normals.needsUpdate = true;
 
   const bg = cssColor(getComputedStyle(host).backgroundColor, '#0b0f14');
   const scene = new THREE.Scene();
@@ -128,16 +146,42 @@ function createScene(
   scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(45, 1, 10, side * 6);
 
+  // heights at true scale: the boost is a y-scale of the mesh, so the slider rewrites nothing
   const { positions, uvs, index } = buildGrid(grid);
-  applyHeights(positions, h, boost);
+  applyHeights(positions, h, 1);
   const geo = new THREE.BufferGeometry();
-  const posAttr = new THREE.BufferAttribute(positions, 3);
-  geo.setAttribute('position', posAttr);
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setIndex(new THREE.BufferAttribute(index, 1));
   geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ color: 0x55605a, roughness: 1, metalness: 0 });
+  // 1×1 stand-ins keep the shader's map path compiled from the start (no recompile later)
+  const blank = new THREE.DataTexture(new Uint8Array([85, 96, 90, 255]), 1, 1);
+  blank.needsUpdate = true;
+  const clear = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
+  clear.needsUpdate = true;
+  const overlayUniform: { value: THREE.Texture } = { value: clear };
+  const mat = new THREE.MeshStandardMaterial({
+    map: blank,
+    normalMap: normals,
+    normalMapType: THREE.ObjectSpaceNormalMap,
+    roughness: 1,
+    metalness: 0,
+  });
+  // the drawings layer, mixed over the art by its own alpha
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.overlayMap = overlayUniform;
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <map_pars_fragment>',
+        '#include <map_pars_fragment>\nuniform sampler2D overlayMap;',
+      )
+      .replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\nvec4 rlOverlay = texture2D( overlayMap, vMapUv );\ndiffuseColor.rgb = mix( diffuseColor.rgb, rlOverlay.rgb, rlOverlay.a );',
+      );
+  };
   const mesh = new THREE.Mesh(geo, mat);
+  mesh.scale.y = boost;
   scene.add(mesh);
 
   const seaMat = new THREE.MeshStandardMaterial({ color: 0x0d2a33, roughness: 1, metalness: 0 });
@@ -160,6 +204,7 @@ function createScene(
   controls.screenSpacePanning = false;
   controls.listenToKeyEvents(canvas);
 
+  // draw only when something moved: a still view costs nothing
   let raf = 0;
   const frame = () => {
     raf = 0;
@@ -210,33 +255,36 @@ function createScene(
     return terrainHeightAt(heights, meta.n, meta.worldSize, wx, wy) * boostNow;
   };
 
-  let texture: THREE.Texture | null = null;
-  const applyTexture = (t: THREE.Texture) => {
+  const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const prep = (t: THREE.Texture) => {
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    t.anisotropy = anisotropy;
     t.needsUpdate = true;
-    texture?.dispose();
-    texture = t;
-    mat.map = t;
-    mat.color.set(0xffffff);
-    mat.needsUpdate = true;
-    invalidate();
+    return t;
   };
+  let base: THREE.Texture | null = null;
+  let overlay: THREE.Texture | null = null;
 
   return {
     maxTextureSize: renderer.capabilities.maxTextureSize,
     setBoost(b) {
       boostNow = b;
-      applyHeights(positions, h, b);
-      posAttr.needsUpdate = true;
-      geo.computeVertexNormals();
-      geo.computeBoundingSphere();
+      mesh.scale.y = b;
       invalidate();
     },
-    setTexture(c) {
-      const sea = edgeColor(c);
-      if (sea) seaMat.color.copy(sea);
-      applyTexture(new THREE.CanvasTexture(c));
+    setBase(c) {
+      const seaColor = edgeColor(c);
+      if (seaColor) seaMat.color.copy(seaColor);
+      base?.dispose();
+      base = prep(new THREE.CanvasTexture(c));
+      mat.map = base;
+      invalidate();
+    },
+    setOverlay(c) {
+      overlay?.dispose();
+      overlay = prep(new THREE.CanvasTexture(c));
+      overlayUniform.value = overlay;
+      invalidate();
     },
     reset,
     probe(clientX, clientY) {
@@ -265,14 +313,36 @@ function createScene(
       mat.dispose();
       seaMat.dispose();
       sea.geometry.dispose();
-      texture?.dispose();
+      base?.dispose();
+      overlay?.dispose();
+      blank.dispose();
+      clear.dispose();
+      normals.dispose();
       renderer.dispose();
       renderer.forceContextLoss(); // hand the GPU memory back now, not at the next GC
     },
   };
 }
 
-/** the whole map, drawings included, rendered like an export (no footer, no grid letters) */
+/** the board's drawings and grid as of now, with hidden layers hidden */
+function boardRequest(info: BoardMapInfo) {
+  const { view } = useBoardStore.getState();
+  const { hiddenLayers } = useSelectionStore.getState();
+  return {
+    info,
+    elements: withPlayerLabels(view.elements, usePlayersStore.getState().byId, new WeakMap()),
+    layers: view.layers.map((l) => (hiddenLayers[l.id] ? { ...l, visible: false } : l)),
+    rect: { x0: 0, y0: 0, x1: info.worldSize, y1: info.worldSize },
+    footer: '',
+    gridLabels: false,
+  };
+}
+
+/**
+ * The ground in two layers. The map art is drawn once per map and labels choice, at full
+ * sharpness. The grid and drawings are a light, clear layer redrawn shortly after the board
+ * changes — no tiles reloaded, a quarter of the pixels re-sent to the GPU.
+ */
 function useGroundTexture(
   api: SceneApi | null,
   info: BoardMapInfo,
@@ -283,41 +353,51 @@ function useGroundTexture(
   useEffect(() => {
     if (!api) return;
     let alive = true;
+    const css = textureCssWidth(api.maxTextureSize, small);
+    renderBoardCanvas({
+      ...boardRequest(info),
+      variant,
+      grid: false,
+      cssWidth: css,
+      cssHeight: css,
+      part: 'base',
+    })
+      .then((c) => {
+        if (alive) api.setBase(c);
+      })
+      .catch(() => {
+        // tiles without CORS: the terrain still shows, with the drawings layer on top
+      });
+    return () => {
+      alive = false;
+    };
+  }, [api, info, variant, small]);
+
+  useEffect(() => {
+    if (!api) return;
+    let alive = true;
     let timer = 0;
     let busy = false;
     let again = false;
-    const css = textureCssWidth(api.maxTextureSize, small);
     const draw = () => {
       if (busy) {
         again = true;
         return;
       }
       busy = true;
-      const { view } = useBoardStore.getState();
-      const { hiddenLayers } = useSelectionStore.getState();
-      const layers = view.layers.map((l) => (hiddenLayers[l.id] ? { ...l, visible: false } : l));
-      const elements = withPlayerLabels(
-        view.elements,
-        usePlayersStore.getState().byId,
-        new WeakMap(),
-      );
       renderBoardCanvas({
-        info,
-        elements,
-        layers,
+        ...boardRequest(info),
         variant,
         grid,
-        rect: { x0: 0, y0: 0, x1: info.worldSize, y1: info.worldSize },
-        cssWidth: css,
-        cssHeight: css,
-        footer: '',
-        gridLabels: false,
+        cssWidth: OVERLAY_CSS,
+        cssHeight: OVERLAY_CSS,
+        part: 'overlay',
       })
         .then((c) => {
-          if (alive) api.setTexture(c);
+          if (alive) api.setOverlay(c);
         })
         .catch(() => {
-          // keep the last texture (e.g. tiles without CORS); the terrain still shows
+          // keep the last drawings layer
         })
         .finally(() => {
           busy = false;
@@ -329,7 +409,7 @@ function useGroundTexture(
     };
     const schedule = () => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(draw, TEXTURE_DEBOUNCE_MS);
+      timer = window.setTimeout(draw, OVERLAY_DEBOUNCE_MS);
     };
     draw();
     const offBoard = useBoardStore.subscribe((s, prev) => {
@@ -348,7 +428,7 @@ function useGroundTexture(
       offSel();
       offPlayers();
     };
-  }, [api, info, variant, grid, small]);
+  }, [api, info, variant, grid]);
 }
 
 /**
@@ -510,15 +590,6 @@ export default function Terrain3D({
             className="flex size-8 items-center justify-center rounded-control text-text hover:bg-surface-2 disabled:opacity-40"
           >
             <RotateCcw className="size-4" />
-          </button>
-          <button
-            type="button"
-            data-testid="terrain-exit"
-            onClick={onExit}
-            className="flex h-8 items-center gap-1.5 rounded-control px-2 text-xs font-medium text-text hover:bg-surface-2"
-          >
-            <MapIcon className="size-4" />
-            Back to 2D
           </button>
         </div>
         {meta && (

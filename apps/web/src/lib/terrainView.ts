@@ -114,3 +114,56 @@ export function marchRay(
 export function textureCssWidth(maxTextureSize: number, small: boolean): number {
   return !small && maxTextureSize >= 4096 ? 2048 : 1024;
 }
+
+/** a coarser grid by averaging `f × f` blocks (smoother than skipping rows) */
+export function averageTerrain(heights: Float32Array, n: number, f: number): Float32Array {
+  if (f <= 1) return heights;
+  if (n % f !== 0) throw new Error('factor must divide the grid');
+  const m = n / f;
+  const out = new Float32Array(m * m);
+  for (let r = 0; r < m; r++)
+    for (let c = 0; c < m; c++) {
+      let sum = 0;
+      for (let dr = 0; dr < f; dr++)
+        for (let dc = 0; dc < f; dc++) sum += heights[(r * f + dr) * n + c * f + dc] ?? 0;
+      out[r * m + c] = sum / (f * f);
+    }
+  return out;
+}
+
+/**
+ * Object-space normals of the full-detail terrain (true scale), packed as RGBA bytes for a
+ * normal map. The mesh can then be coarse and the lighting stays sharp; the height boost is a
+ * plain y-scale of the mesh, which the renderer applies to these normals itself. Row order is
+ * texture order (row 0 = south, v = 0), matching `buildGrid`'s uv.
+ */
+export function objectNormals(heights: Float32Array, n: number, cellM: number): Uint8Array {
+  const out = new Uint8Array(n * n * 4);
+  const at = (r: number, c: number) =>
+    heights[Math.min(n - 1, Math.max(0, r)) * n + Math.min(n - 1, Math.max(0, c))] ?? 0;
+  for (let r = 0; r < n; r++)
+    for (let c = 0; c < n; c++) {
+      // scene x grows with c, scene z with r (south)
+      const dx = (at(r, c + 1) - at(r, c - 1)) / (2 * cellM);
+      const dz = (at(r + 1, c) - at(r - 1, c)) / (2 * cellM);
+      let nx = -dx;
+      let ny = 1;
+      let nz = -dz;
+      const len = Math.hypot(nx, ny, nz);
+      nx /= len;
+      ny /= len;
+      nz /= len;
+      const o = ((n - 1 - r) * n + c) * 4;
+      out[o] = Math.round((nx * 0.5 + 0.5) * 255);
+      out[o + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      out[o + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      out[o + 3] = 255;
+    }
+  return out;
+}
+
+/** terrain vertices per side for the mesh: lighter on phones; detail comes from the normal map */
+export function meshSize(n: number, small: boolean): number {
+  const target = small ? 256 : 512;
+  return Math.min(n, target);
+}

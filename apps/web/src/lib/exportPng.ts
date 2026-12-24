@@ -16,6 +16,8 @@ export interface Rect {
 
 /** Everything drawn, in CSS pixels relative to the map container's top-left. */
 export interface ExportSources {
+  /** leave the canvas clear behind everything (the 3D view's drawings layer) */
+  transparent?: boolean;
   width: number;
   height: number;
   /** devicePixelRatio, capped at 2 */
@@ -77,8 +79,10 @@ function pill(ctx: Ctx, r: Rect) {
 export function composeExport(ctx: Ctx, s: ExportSources): void {
   ctx.save();
   ctx.scale(s.scale, s.scale);
-  ctx.fillStyle = FOOTER_BG;
-  ctx.fillRect(0, 0, s.width, s.height);
+  if (!s.transparent) {
+    ctx.fillStyle = FOOTER_BG;
+    ctx.fillRect(0, 0, s.width, s.height);
+  }
   for (const i of s.images) ctx.drawImage(i.img, i.x, i.y, i.w, i.h);
   if (s.grid) ctx.drawImage(s.grid.canvas, s.grid.x, s.grid.y, s.grid.w, s.grid.h);
   ctx.textBaseline = 'middle';
